@@ -81,12 +81,25 @@ function renderWithClient(ui: React.ReactElement) {
   return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
 }
 
-test("نمایش خطا و Retry", async () => {
-  server.use(http.get("/api/markets", () => new HttpResponse(null, { status: 500 })));
+test("نمایش خطا و بازیابی با Retry", async () => {
+  let requests = 0;
+  server.use(http.get("/api/markets", () => {
+    requests++;
+    if (requests === 1) return new HttpResponse(null, { status: 500 });
+    return HttpResponse.json({ items: [{ id: "1", symbol: "BTC" }], total: 1 });
+  }));
+  const user = userEvent.setup();
   renderWithClient(<Markets />);
+
   expect(await screen.findByRole("alert")).toHaveTextContent("خطا");
+  await user.click(screen.getByRole("button", { name: "تلاش دوباره" }));
+  expect(await screen.findByText("BTC")).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(requests).toBe(2);
 });
 ```
+
+در این نمونه، `Markets` هنگام خطا یک دکمه با نام «تلاش دوباره» نشان می‌دهد و آن را به `refetch` وصل می‌کند. موقتاً ارتباط دکمه با `refetch` را قطع کن تا ببینی تست واقعاً شکست می‌خورد.
 
 - **QueryClient تازه برای هر تست** تا cache بین تست‌ها نشت نکند، و `retry: false` تا تست خطا منتظر سه retry نماند.
 - **MSW** همان درخواست‌های واقعی را رهگیری می‌کند. کد واقعی fetch، parse و مدیریت خطا اجرا می‌شود و همان handlerها در Storybook و development هم قابل استفاده‌اند.

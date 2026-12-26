@@ -50,6 +50,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               کد و محتوا اوپن‌سورس است؛ برای اصلاح یا افزودن مطلب، فایل Markdown مربوط را در پوشه‌ی <code>content</code>{" "}
               ویرایش کنید.
             </p>
+            <p lang="en" dir="ltr">created by Amirhosein Moqaddasi</p>
           </div>
         </footer>
         <Highlights />

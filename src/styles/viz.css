@@ -289,6 +289,7 @@ figure.viz figcaption{font-size:14px;color:var(--mute);padding:0 16px 14px;line-
 .vz-mrow span{font-size:13.5px;color:var(--mute)}
 .vz-mrow em{font:700 15px "JetBrains Mono",monospace;font-style:normal}
 .vz-mrow.good{border-color:#1f9d5a;background:light-dark(#e6f8ee,#10291b)}.vz-mrow.good em{color:#1f9d5a}
+.vz-mrow.needs-improvement{border-color:#b56b00;background:light-dark(#fff3dc,#302010)}
 .vz-mrow.poor{border-color:var(--no);background:light-dark(#fdeceb,#331513)}.vz-mrow.poor em{color:var(--no)}
 .vz-clock{font:12px "JetBrains Mono",monospace;color:var(--mute)}
 /* architecture */

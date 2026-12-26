@@ -29,6 +29,7 @@ npm run dev          # http://localhost:3000
 npm run build        # خروجی ایستا در پوشه‌ی out/
 npm run start        # سرو کردن out/
 npm run check:content
+npm run test:exercises # اجرای پاسخ‌های ۵۴ تمرین از خود Markdown (Node.js 22.12+)
 ```
 
 ## انتشار

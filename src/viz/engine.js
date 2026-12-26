@@ -426,7 +426,7 @@ VIZ["render-cycle"] = (stage) => {
       { k: "commit", say: "<b>Commit</b>: همان یک تغییر روی DOM واقعی اعمال می‌شود؛ همگام و یک‌جا، تا کاربر UI نیمه‌کاره نبیند.", dom: 1, pending: true, side: ["DOM: p.textContent = '1'"] },
       { k: "layout", say: "refها ست و <code>useLayoutEffect</code> اجرا می‌شود؛ <b>قبل از paint</b>. جای اندازه‌گیری DOM.", dom: 1, pending: true, side: ["ref.current = <p>", "useLayoutEffect()"] },
       { k: "paint", say: "مرورگر صفحه را رنگ‌آمیزی می‌کند. حالا کاربر عدد ۱ را می‌بیند.", dom: 1, side: ["browser paints"] },
-      { k: "effect", say: "<code>useEffect</code> <b>بعد از paint</b> اجرا می‌شود (اول cleanup نسخه‌ی قبلی). جای همگام‌سازی با سیستم خارجی.", dom: 1, side: ["cleanup(prev)", "useEffect()"] },
+      { k: "effect", say: "در این مسیر <code>useEffect</code> بعد از paint اجرا می‌شود. Effect ناشی از تعامل گاهی پیش از paint اجرا می‌شود. cleanup قبلی قبل از setup تازه است.", dom: 1, side: ["cleanup(prev)", "useEffect()"] },
     ],
     concurrent: [
       { k: "trigger", say: "کاربر در جست‌وجو تایپ می‌کند: <code>setQuery</code> <b>فوری</b> است، ولی فیلتر لیست بزرگ داخل <code>startTransition</code> است و اولویت پایین دارد.", dom: 0, side: ["urgent: query = 'b'", "transition: filter(10k)"] },
@@ -522,7 +522,7 @@ VIZ["effect-lifecycle"] = (stage) => {
   const scen = {
     ok: [
       { say: "<b>Mount</b>: کامپوننت با <code>symbol=\"BTC\"</code> رندر و commit می‌شود.", sym: "BTC", conns: [], log: ["render (BTC)"], price: "—" },
-      { say: "بعد از paint، Effect اجرا می‌شود و به BTC وصل می‌شود.", sym: "BTC", conns: ["BTC"], log: ["effect: connect BTC"], price: "BTC 97,120" },
+      { say: "در این مثال Effect بعد از paint اجرا می‌شود و به BTC وصل می‌شود.", sym: "BTC", conns: ["BTC"], log: ["effect: connect BTC"], price: "BTC 97,120" },
       { say: "prop عوض می‌شود: <code>symbol=\"ETH\"</code>. اول رندر جدید.", sym: "ETH", conns: ["BTC"], log: ["render (ETH)"], price: "BTC 97,120" },
       { say: "قبل از اجرای Effect جدید، <b>cleanup نسخه‌ی قبلی</b> با مقدار قبلی (BTC) اجرا می‌شود.", sym: "ETH", conns: [], log: ["cleanup: close BTC"], price: "—", hl: "cleanup" },
       { say: "حالا Effect جدید با ETH وصل می‌شود. در هر لحظه فقط یک اتصال باز است.", sym: "ETH", conns: ["ETH"], log: ["effect: connect ETH"], price: "ETH 3,410" },
@@ -880,13 +880,19 @@ VIZ["web-vitals"] = (stage) => {
   const meters = el("div", { class: "vz-meters" });
   stage.append(el("div", { class: "vz-row" },
     el("label", { class: "vz-chk" }, c1, el("span", { html: "تصویر و بنر <b>ابعاد مشخص</b> دارند" })),
-    el("label", { class: "vz-chk" }, c2, el("span", { html: "handler کلیک یک <b>کار سنگین ۴۰۰ms</b> دارد" }))),
+    el("label", { class: "vz-chk" }, c2, el("span", { html: "تعامل کند با <b>تأخیر شبیه‌سازی‌شده</b>" }))),
     el("div", { class: "vz-row" }, play, clickBtn), el("div", { class: "vz-wv" }, phone, meters));
   const M = { lcp: null, cls: null, inp: null };
-  const grade = (k, x) => x == null ? "" : (k === "lcp" ? x <= 2500 : k === "cls" ? x <= 0.1 : x <= 200) ? "good" : "poor";
+  const thresholds = { lcp: [2500, 4000], cls: [0.1, 0.25], inp: [200, 500] };
+  const grade = (k, value) => {
+    if (value == null) return "";
+    const [good, poor] = thresholds[k];
+    if (value <= good) return "good";
+    return value > poor ? "poor" : "needs-improvement";
+  };
   function drawMeters(t) {
     const row = (k, name, desc, val) => `<div class="vz-mrow ${grade(k, M[k])}"><b dir="ltr">${name}</b><span>${desc}</span><em dir="ltr" class="${/[\u0600-\u06FF]/.test(val) ? "fa" : ""}">${val}</em></div>`;
-    meters.innerHTML = `<div class="vz-h">metrics</div>` +
+    meters.innerHTML = `<div class="vz-h">اعداد شبیه‌سازی‌شده</div>` +
       row("lcp", "LCP", "نمایش بزرگ‌ترین المان", M.lcp == null ? "…" : (M.lcp / 1000).toFixed(1) + "s") +
       row("cls", "CLS", "جابه‌جایی ناگهانی layout", M.cls == null ? "…" : M.cls.toFixed(2)) +
       row("inp", "INP", "تأخیر کلیک تا paint بعدی", M.inp == null ? "منتظر کلیک" : M.inp + "ms") +

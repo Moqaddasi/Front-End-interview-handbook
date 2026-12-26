@@ -487,7 +487,7 @@ TypeScript نوع‌ها را بر اساس **شکل** مقایسه می‌کن�
 :::question{id="g4-38" n="38" level="mid"}
 #### Enum یا union of literals؟
 
-enum (غیر const) کد زمان اجرا تولید می‌کند و رفتارهای غیرمنتظره دارد (enum عددی هر عددی را می‌پذیرد). union از literal‌ها (`"sm" | "md" | "lg"`) سبک‌تر است، tree-shake می‌شود و با JSON سازگارتر است؛ اگر نیاز به لیست مقادیر در زمان اجرا دارید از الگوی `as const` بالا استفاده کنید.
+enum معمولی در زمان اجرا کد تولید می‌کند. در TypeScript جدید، برای `enum Phase { Init, Done }` مقدار ثابت `42` معتبر نیست، اما متغیری با نوع عمومی `number` می‌تواند پذیرفته شود. برای مجموعه‌ی مقادیر رشته‌ای، union مثل `"sm" | "md" | "lg"` در زمان کامپایل بررسی و سپس حذف می‌شود. اگر در زمان اجرا هم فهرست را می‌خواهی، از آرایه‌ی `as const` نوع union را استخراج کن.
 
 :::
 
@@ -543,7 +543,7 @@ key هویت پایدار آیتم بین رندرها است. با index، وق
 :::question{id="g4-43" n="43" level="mid"}
 #### `useEffect` را کامل توضیح دهید: dependency، cleanup و دام‌ها.
 
-useEffect کد را **بعد از commit و paint** اجرا می‌کند تا کامپوننت را با یک سیستم خارجی (شبکه، subscription، DOM، تایمر) همگام کند. آرایه‌ی وابستگی: بدون آرایه بعد از هر رندر، `[]` فقط بعد از mount، `[a, b]` وقتی a یا b تغییر کند. تابع cleanup قبل از اجرای بعدی effect و هنگام unmount اجرا می‌شود. در StrictMode حالت development، React عمداً mount → unmount → mount می‌کند تا cleanup‌های ناقص را آشکار کند.
+useEffect کد را **بعد از commit** اجرا می‌کند. معمولاً paint قبل از Effect غیرتعاملی است؛ در تعامل‌هایی مثل کلیک Effect ممکن است قبل از paint اجرا شود. از این hook استفاده کنید تا کامپوننت را با یک سیستم خارجی (شبکه، subscription، DOM، تایمر) همگام کنید. آرایه‌ی وابستگی: بدون آرایه بعد از هر رندر، `[]` فقط بعد از mount، `[a, b]` وقتی a یا b تغییر کند. تابع cleanup قبل از اجرای بعدی effect و هنگام unmount اجرا می‌شود. در StrictMode حالت development، React عمداً mount → unmount → mount می‌کند تا cleanup‌های ناقص را آشکار کند.
 
 ```js
 useEffect(() => {
@@ -693,7 +693,7 @@ function createStore(reducer, initialState) {
 :::question{id="g4-56" n="56" level="senior"}
 #### `useTransition` و `useDeferredValue` چه مشکلی را حل می‌کنند؟
 
-هر دو به React اجازه می‌دهند یک به‌روزرسانی را «غیرفوری» علامت بزند تا تعامل فوری (تایپ) مسدود نشود. `startTransition(() => setFilter(q))` رندر سنگین را قابل‌قطع می‌کند و `isPending` می‌دهد. `useDeferredValue(value)` نسخه‌ای از مقدار برمی‌گرداند که با تأخیر به‌روز می‌شود؛ برای وقتی که کنترلی روی setState ندارید. این‌ها جایگزین debounce نیستند: debounce کار را کم می‌کند، transition اولویت می‌دهد.
+هر دو به React اجازه می‌دهند یک به‌روزرسانی را «غیرفوری» علامت بزند تا تعامل فوری (تایپ) مسدود نشود. `startTransition(() => setFilter(q))` به آپدیت اولویت پایین‌تری می‌دهد. خود callback فوری اجرا می‌شود. برای `isPending` از `useTransition` استفاده کنید. `useDeferredValue(value)` نسخه‌ای از مقدار برمی‌گرداند که با تأخیر به‌روز می‌شود؛ برای وقتی که کنترلی روی setState ندارید. این‌ها جایگزین debounce نیستند: debounce کار را کم می‌کند، transition اولویت می‌دهد.
 
 :::
 
@@ -1123,7 +1123,7 @@ test("adds a todo", async () => {
 :::question{id="g4-100" n="100" level="mid"}
 #### Bundler چه کار می‌کند؟ Vite و webpack؟
 
-bundler گراف وابستگی ماژول‌ها را می‌سازد، کد را transform (TS، JSX، CSS) و بهینه (minify، tree-shake، split) می‌کند و فایل‌های قابل سرو تولید می‌کند. webpack بسیار قابل تنظیم و قدیمی‌تر است. Vite در development از ESM بومی مرورگر و esbuild برای سرعت شروع و HMR فوری استفاده می‌کند و در production با Rollup (و در نسخه‌های جدید Rolldown) bundle می‌سازد. source map برای دیباگ کد اصلی در production.
+bundler گراف وابستگی ماژول‌ها را می‌سازد، کد را transform (TS، JSX، CSS) و بهینه (minify، tree-shake، split) می‌کند و فایل‌های قابل سرو تولید می‌کند. webpack بسیار قابل تنظیم و قدیمی‌تر است. Vite در development کد برنامه را به شکل ESM سرو می‌کند. در Vite 8، Rolldown هم وابستگی‌ها را پیش‌باندل می‌کند و هم خروجی production را می‌سازد. در نسل قبلی این دو کار به‌ترتیب با esbuild و Rollup انجام می‌شد. source map برای دیباگ کد اصلی در production.
 
 :::
 

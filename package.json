@@ -9,7 +9,8 @@
     "build": "next build",
     "start": "npx serve out",
     "typecheck": "tsc --noEmit",
-    "check:content": "node scripts/check-content.mjs"
+    "check:content": "node scripts/check-content.mjs",
+    "test:exercises": "node --test scripts/exercises/*.test.mjs"
   },
   "engines": {
     "node": ">=20.9"
@@ -40,6 +41,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "jsdom": "^27.3.0",
     "typescript": "^7.0.2"
   }
 }

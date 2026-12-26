@@ -25,6 +25,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check:content
+      - run: npm run test:exercises
       # Project pages are served from /<repo-name>; drop BASE_PATH if you use a custom domain.
       - run: npm run build
         env:

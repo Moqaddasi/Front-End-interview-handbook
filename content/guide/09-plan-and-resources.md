@@ -10,7 +10,7 @@ description: "برنامه‌ی ۴ و ۸ هفته‌ای، چک‌لیست رو�
 | هفته | تمرکز | خروجی |
 |---|---|---|
 | **۱** | بخش ۴.۱ و ۴.۲: JS عمیق و TypeScript؛ روزی ۱۰ سوال پیش‌بینی خروجی (event loop، this، closure) | چیت‌شیت شخصی از تله‌های JS |
-| **۲** | بخش ۵: نوشتن debounce، throttle، Promise.all، EventEmitter، deepEqual، curry، memoize بدون نگاه؛ بخش ۷: ۱۵ مسئله | ریپوی «utils» با تست |
+| **۲** | بخش ۵: نوشتن debounce، throttle، Promise.all، EventEmitter، deepEqual، curry، memoize بدون نگاه؛ بخش ۷: ۱۴ مسئله | ریپوی «utils» با تست |
 | **۳** | بخش ۴.۳ تا ۴.۶: React، CSS، مرورگر، امنیت، کارایی؛ بخش ۶: Autocomplete، Data Table، Modal | یک تسک خانگی نمونه‌ی تمیز با README و تست |
 | **۴** | بخش ۳ و ۸: یک طراحی سیستم در روز (۴۵ دقیقه با تایمر)، ۶ داستان STAR، دو mock interview | اسکریپت ارائه‌ی پروژه + بانک داستان |
 
@@ -23,6 +23,8 @@ description: "برنامه‌ی ۴ و ۸ هفته‌ای، چک‌لیست رو�
 | **۵–۶** | مسائل مدیوم با زمان‌سنج ۲۵ دقیقه‌ای و بلند فکر کردن (ضبط صدای خودتان) | طراحی سیستم: Autocomplete، Feed، Chat، Data Table، Carousel، Checkout، ویرایشگر مشترک (RADIO) |
 | **۷** | مرور اشتباهات؛ سوال‌های شناخته‌شده‌ی شرکت هدف | بانک داستان رفتاری مطابق ارزش‌های شرکت هدف (Amazon LP و…) |
 | **۸** | ۳–۴ mock کامل با دوست یا سرویس mock interview | استراحت فعال، مرور چیت‌شیت، آماده‌سازی محیط |
+
+از هفته‌ی اول یک mock کوتاه بگذارید. هر هفته یک بخش متفاوت را زمان‌دار تمرین کنید و یک دلیل مشخص برای کم شدن امتیاز بنویسید. هفته‌ی هشتم مصاحبه‌های کامل را شبیه‌سازی کنید. اگر نقش الگوریتم‌محور است، تمرین روزانه‌ی DSA را جدا نگه دارید.
 
 ## ۹.۳ چک‌لیست روز مصاحبه
 
@@ -64,7 +66,7 @@ description: "برنامه‌ی ۴ و ۸ هفته‌ای، چک‌لیست رو�
 |---|---|---|
 | **سوال فرانت‌اند** | GreatFrontEnd، BFE.dev، Frontend Interview Handbook | سوال‌های پیاده‌سازی، UI و طراحی سیستم فرانت‌اند |
 | **الگوریتم** | LeetCode (لیست‌های Blind 75 / NeetCode 150)، کوئرا | DSA؛ کوئرا برای مسابقه‌های استخدامی ایرانی مثل کافه‌بازار |
-| **مرجع** | MDN، web.dev، react.dev (به‌خصوص «You Might Not Need an WAI-ARIA Authoring Practices | مفاهیم دقیق و الگوهای دسترس‌پذیری |
+| **مرجع** | MDN، web.dev، React Docs و WAI-ARIA Authoring Practices | مفاهیم دقیق و الگوهای دسترس‌پذیری |
 | **کتاب** | You Don't Know JS (Kyle Simpson)، JavaScript.info | JS عمیق |
 | **طراحی** | GreatFrontEnd System Design Playbook (چارچوب RADIO)، وبلاگ‌های مهندسی Meta، Netflix، Airbnb، Shopify | طراحی سیستم فرانت‌اند |
 | **تجربه‌ی مصاحبه** | Glassdoor، سایت «تجربه» (tajrobe)، ویرگول | فرایند و سوال‌های واقعی شرکت‌ها |

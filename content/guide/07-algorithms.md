@@ -66,7 +66,7 @@ function isValid(s) {
 function lowerBound(arr, x) {               // first index with arr[i] >= x
   let lo = 0, hi = arr.length;
   while (lo < hi) {
-    const mid = (lo + hi) >>> 1;
+    const mid = lo + Math.floor((hi - lo) / 2);
     if (arr[mid] < x) lo = mid + 1;
     else hi = mid;
   }
@@ -104,7 +104,10 @@ class Trie {
     (function dfs(n, path) {
       if (out.length >= limit) return;
       if (n.end) out.push(prefix + path);
-      for (const [ch, child] of n.children) dfs(child, path + ch);
+      for (const [ch, child] of n.children) {
+        if (out.length >= limit) break;
+        dfs(child, path + ch);
+      }
     })(node, "");
     return out;
   }
@@ -132,7 +135,8 @@ function groupShifted(words) {
   for (const w of words) {
     const base = w.charCodeAt(0);
     const key = w.length + ":" + [...w]
-      .map((ch) => (ch.charCodeAt(0) - base + 26) % 26)   // normalize so first char = 0.join(",");
+      .map((ch) => (ch.charCodeAt(0) - base + 26) % 26)
+      .join(","); // normalize so first char = 0
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(w);
   }
@@ -140,8 +144,7 @@ function groupShifted(words) {
 }
 groupShifted(["abc", "bcd", "acef", "xyz", "az", "ba", "a", "z"]);
 // [["abc","bcd","xyz"], ["acef"], ["az","ba"], ["a","z"]]
-// O(n * k) time; follow-up "reduce space": store indices instead of strings, or a
-compact numeric key
+// O(n * k) time for groupShifted (lowercase a–z).
 ```
 
 :::
@@ -165,7 +168,8 @@ class RandomMap {
     const pos = Math.floor(Math.random() * this.#keys.length);
     const key = this.#keys[pos];
     const { value } = this.#index.get(key);
-    const lastKey = this.#keys.pop();          // swap-remove: move last into the hole if (pos < this.#keys.length) {
+    const lastKey = this.#keys.pop();
+    if (pos < this.#keys.length) {
       this.#keys[pos] = lastKey;
       this.#index.get(lastKey).pos = pos;
     }
@@ -206,11 +210,12 @@ function mergeIntervals(intervals) {
 function lengthOfLongestSubstring(s) {
   const lastSeen = new Map();
   let best = 0, left = 0;
-  for (let right = 0; right < s.length; right++) {
-    const ch = s[right];
+  let right = 0;
+  for (const ch of s) {
     if (lastSeen.has(ch) && lastSeen.get(ch) >= left) left = lastSeen.get(ch) + 1;
     lastSeen.set(ch, right);
     best = Math.max(best, right - left + 1);
+    right++;
   }
   return best;
 }
@@ -229,7 +234,13 @@ function topKFrequent(nums, k) {
   const buckets = Array.from({ length: nums.length + 1 }, () => []);  // bucket sort by frequency
   for (const [n, c] of count) buckets[c].push(n);
   const out = [];
-  for (let c = buckets.length - 1; c > 0 && out.length < k; c--) out.push(...buckets[c]); return out.slice(0, k);
+  for (let c = buckets.length - 1; c > 0; c--) {
+    for (const value of buckets[c]) {
+      if (out.length === k) return out;
+      out.push(value);
+    }
+  }
+  return out;
 }
 // O(n) instead of O(n log n) sorting
 ```
@@ -276,8 +287,7 @@ function numIslands(grid) {
     while (stack.length) {
       const [i, j] = stack.pop();
       if (i < 0 || j < 0 || i >= rows || j >= cols || grid[i][j] !== "1") continue;
-      grid[i][j] = "0";                              // mark visited (mutates input;
-mention it)
+      grid[i][j] = "0";                              // mark visited (mutates input)
       stack.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]);
     }
   };
@@ -295,15 +305,18 @@ mention it)
 #### بررسی برنده در Connect Four
 
 ```js
-// board[row][col] is null | "R" | "Y"; check only around the last move: O(1) per move function isWinningMove(board, row, col) {
-  const player = board[row][col];
+// board[row][col] is null | "R" | "Y"
+function isWinningMove(board, row, col) {
+  const player = board[row]?.[col];
+  if (player !== "R" && player !== "Y") return false;
   const directions = [[0, 1], [1, 0], [1, 1], [1, -1]];   // horizontal, vertical, two diagonals
   const countDir = (dr, dc) => {
     let n = 0, r = row + dr, c = col + dc;
-    while (board[r]?.[c] === player) { n++; r += dr; c += dc; }
+    while (n < 3 && board[r]?.[c] === player) { n++; r += dr; c += dc; }
     return n;
   };
-  return directions.some(([dr, dc]) => 1 + countDir(dr, dc) + countDir(-dr, -dc) >= 4);}
+  return directions.some(([dr, dc]) => 1 + countDir(dr, dc) + countDir(-dr, -dc) >= 4);
+}
 function dropDisc(board, col, player) {                    // returns row or -1 if column is full
   for (let r = board.length - 1; r >= 0; r--) {
     if (board[r][col] === null) { board[r][col] = player; return r; }
@@ -322,8 +335,10 @@ function dropDisc(board, col, player) {                    // returns row or -1 
 ```js
 // element that is the minimum in its row and the maximum in its column
 function saddlePoints(m) {
-  const rowMin = m.map((row) => Math.min(...row));
-  const colMax = m[0].map((_, j) => Math.max(...m.map((row) => row[j])));
+  if (m.length === 0 || m[0].length === 0) return [];
+  const rowMin = m.map((row) => row.reduce((min, v) => Math.min(min, v), Infinity));
+  const colMax = m[0].map(() => -Infinity);
+  for (const row of m) row.forEach((v, j) => { colMax[j] = Math.max(colMax[j], v); });
   const out = [];
   m.forEach((row, i) => row.forEach((v, j) => {
     if (v === rowMin[i] && v === colMax[j]) out.push([i, j]);
@@ -346,7 +361,7 @@ function flattenObject(obj, prefix = "", out = {}) {
 Object.keys(value).length) {
       flattenObject(value, path, out);
     } else {
-      out[path] = value;
+      Object.defineProperty(out, path, { value, enumerable: true, writable: true, configurable: true });
     }
   }
   return out;

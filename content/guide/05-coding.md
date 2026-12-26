@@ -34,7 +34,9 @@ function debounce(fn, wait = 0, { leading = false, trailing = true } = {}) {
     clearTimeout(timer);
     timer = setTimeout(() => {
       timer = null;
-      if (trailing && lastArgs) invoke();  // skip if leading call already consumed args}, wait);
+      if (trailing && lastArgs) invoke();
+      else lastArgs = lastThis = undefined;
+    }, wait);
     if (callNow) invoke();
     return result;
   }
@@ -47,7 +49,9 @@ function debounce(fn, wait = 0, { leading = false, trailing = true } = {}) {
     if (timer === null) return result;
     clearTimeout(timer);
     timer = null;
-    return lastArgs ? invoke() : result;
+    if (trailing && lastArgs) return invoke();
+    lastArgs = lastThis = undefined;
+    return result;
   };
   return debounced;
 }
@@ -62,7 +66,7 @@ function debounce(fn, wait = 0, { leading = false, trailing = true } = {}) {
 
 ```js
 function throttle(fn, wait) {
-  let last = 0;
+  let last = -Infinity;
   let timer = null;
   let pendingArgs, pendingThis;
   return function throttled(...args) {
@@ -72,6 +76,7 @@ function throttle(fn, wait) {
       clearTimeout(timer);
       timer = null;
       last = now;
+      pendingArgs = pendingThis = undefined;
       fn.apply(this, args);              // leading edge
     } else {
       pendingArgs = args;                // remember the latest call
@@ -80,7 +85,9 @@ function throttle(fn, wait) {
         timer = setTimeout(() => {
           last = Date.now();
           timer = null;
-          fn.apply(pendingThis, pendingArgs); // trailing edge with latest args
+          const args = pendingArgs, ctx = pendingThis;
+          pendingArgs = pendingThis = undefined;
+          fn.apply(ctx, args);
         }, remaining);
       }
     }
@@ -97,8 +104,16 @@ function throttle(fn, wait) {
 
 ```js
 const sleep = (ms, { signal } = {}) => new Promise((resolve, reject) => {
-  const t = setTimeout(resolve, ms);
-  signal?.addEventListener("abort", () => { clearTimeout(t); reject(signal.reason); }, {once: true });
+  if (signal?.aborted) return reject(signal.reason);
+  const onAbort = () => {
+    clearTimeout(timer);
+    reject(signal.reason);
+  };
+  const timer = setTimeout(() => {
+    signal?.removeEventListener("abort", onAbort);
+    resolve();
+  }, ms);
+  signal?.addEventListener("abort", onAbort, { once: true });
 });
 function withTimeout(promise, ms) {
   let t;
@@ -110,6 +125,8 @@ function withTimeout(promise, ms) {
 // fetch with timeout (modern): fetch(url, { signal: AbortSignal.timeout(5000) })
 ```
 
+`withTimeout` فقط انتظار برای نتیجه را قطع می‌کند. برای توقف عملیاتی مثل fetch باید signal را به خود عملیات پاس بدهید.
+
 :::
 
 ## ۵.۲ Promise و ناهمگامی
@@ -120,20 +137,23 @@ function withTimeout(promise, ms) {
 ```js
 function promiseAll(iterable) {
   return new Promise((resolve, reject) => {
-    const items = Array.from(iterable);
-    const results = new Array(items.length);
-    let remaining = items.length;
-    if (remaining === 0) return resolve(results);   // edge case: empty input
-    items.forEach((item, i) => {
-      Promise.resolve(item).then((value) => {         // non-promise values are allowed results[i] = value;                           // keep input order
+    const results = [];
+    let remaining = 1;
+    let index = 0;
+    for (const item of iterable) {
+      const i = index++;
+      remaining++;
+      Promise.resolve(item).then((value) => {
+        results[i] = value;
         if (--remaining === 0) resolve(results);
-      }, reject);                                     // first rejection wins
-    });
+      }, reject);
+    }
+    if (--remaining === 0) resolve(results);
   });
 }
 ```
 
-اشتباه رایج: `results.push` (ترتیب به هم می‌ریزد) و شمارش با `results.length` (با آرایه‌ی sparse غلط است).
+اندیس را هنگام پیمایش iterable ثبت کن تا پاسخ‌ها با ترتیب ورودی برگردند. شمارنده‌ی اولیه‌ی ۱ اجازه می‌دهد بعد از پایان پیمایش، آرایه‌ی خالی هم درست resolve شود. iterator آرایه جای خالی را به صورت `undefined` می‌دهد.
 
 :::
 
@@ -142,11 +162,15 @@ function promiseAll(iterable) {
 
 ```js
 function promiseAllSettled(iterable) {
-  return promiseAll(Array.from(iterable, (p) =>
-    Promise.resolve(p).then(
-      (value) => ({ status: "fulfilled", value }),
-      (reason) => ({ status: "rejected", reason }),
-    )));
+  function* settlements() {
+    for (const item of iterable) {
+      yield Promise.resolve(item).then(
+        (value) => ({ status: "fulfilled", value }),
+        (reason) => ({ status: "rejected", reason }),
+      );
+    }
+  }
+  return promiseAll(settlements()); // promiseAll از پاسخ C4 می‌آید
 }
 function promiseRace(iterable) {
   return new Promise((resolve, reject) => {
@@ -155,18 +179,21 @@ function promiseRace(iterable) {
 }
 function promiseAny(iterable) {
   return new Promise((resolve, reject) => {
-    const items = Array.from(iterable);
-    const errors = new Array(items.length);
-    let remaining = items.length;
-    if (remaining === 0) return reject(new AggregateError([], "All promises were
-rejected"));
-    items.forEach((p, i) => {
-      Promise.resolve(p).then(resolve, (err) => {
-        errors[i] = err;
-        if (--remaining === 0) reject(new AggregateError(errors, "All promises were
-rejected"));
+    const errors = [];
+    let remaining = 1;
+    let index = 0;
+    const finish = () => {
+      if (--remaining === 0) reject(new AggregateError(errors, "All promises were rejected"));
+    };
+    for (const item of iterable) {
+      const i = index++;
+      remaining++;
+      Promise.resolve(item).then(resolve, (error) => {
+        errors[i] = error;
+        finish();
       });
-    });
+    }
+    finish();
   });
 }
 ```
@@ -183,7 +210,8 @@ async function retry(fn, { retries = 3, baseDelay = 300, factor = 2, shouldRetry
       return await fn(attempt);
     } catch (err) {
       if (attempt >= retries || !shouldRetry(err)) throw err;
-      const delay = baseDelay * factor ** attempt * (0.5 + Math.random() / 2); // jitter await new Promise((r) => setTimeout(r, delay));
+      const delay = baseDelay * factor ** attempt * (0.5 + Math.random() / 2); // jitter
+      await new Promise((resolve) => setTimeout(resolve, delay));
     }
   }
 }
@@ -200,12 +228,19 @@ jitter از هجوم هم‌زمان هزاران کلاینت بعد از قط�
 
 ```js
 async function mapLimit(items, limit, fn) {
+  if (!Number.isInteger(limit) || limit < 1) throw new RangeError("limit must be a positive integer");
   const results = new Array(items.length);
   let next = 0;
+  let failed = false;
   async function worker() {
-    while (next < items.length) {
-      const i = next++;                 // safe: JS is single-threaded between awaits
-      results[i] = await fn(items[i], i);
+    while (!failed && next < items.length) {
+      const i = next++;
+      try {
+        results[i] = await fn(items[i], i);
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
     }
   }
   const workers = Array.from({ length: Math.min(limit, items.length) }, worker);
@@ -215,7 +250,7 @@ async function mapLimit(items, limit, fn) {
 // await mapLimit(urls, 3, (url) => fetch(url).then((r) => r.json()));
 ```
 
-کاربرد: آپلود ۱۰۰ فایل با حداکثر ۳ درخواست هم‌زمان. Follow-up: ادامه دادن با وجود خطا (جمع کردن خطاها به سبک allSettled) و لغو با AbortSignal.
+کاربرد: آپلود ۱۰۰ فایل با حداکثر ۳ درخواست هم‌زمان. بعد از اولین خطا کار جدید شروع نمی‌شود؛ کارهای در جریان برای لغو شدن به signal نیاز دارند. Follow-up: ادامه دادن با وجود خطا (جمع کردن خطاها به سبک allSettled) و لغو با AbortSignal.
 
 :::
 
@@ -224,15 +259,20 @@ async function mapLimit(items, limit, fn) {
 
 ```js
 function promisify(fn) {
-  return (...args) => new Promise((resolve, reject) => {
-    fn(...args, (err, value) => (err ? reject(err) : resolve(value)));
-  });
+  return function (...args) {
+    return new Promise((resolve, reject) => {
+      fn.call(this, ...args, (err, value) => (err != null ? reject(err) : resolve(value)));
+    });
+  };
 }
 // share one in-flight request for the same key
 const inflight = new Map();
 function fetchOnce(url) {
   if (!inflight.has(url)) {
-    const p = fetch(url).then((r) => r.json()).finally(() => inflight.delete(url));
+    const p = fetch(url).then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    }).finally(() => inflight.delete(url));
     inflight.set(url, p);
   }
   return inflight.get(url);
@@ -269,7 +309,10 @@ class EventEmitter {
     return this;
   }
   once(name, fn) {
+    let fired = false;
     const sub = this.on(name, (...args) => {
+      if (fired) return; // a nested emit may have called this listener already
+      fired = true;
       sub.off();
       fn.apply(this, args);
     });
@@ -295,9 +338,12 @@ class EventEmitter {
 function deepEqual(a, b, seen = new WeakMap()) {
   if (Object.is(a, b)) return true;                      // handles NaN, primitives, same ref
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
-  if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false; // [] vs {} if (seen.get(a) === b) return true;                    // circular references
-  seen.set(a, b);
-  if (a instanceof Date) return a.getTime() === b.getTime();
+  if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false;
+  if (!seen.has(a)) seen.set(a, new WeakSet());
+  const partners = seen.get(a);
+  if (partners.has(b)) return true;
+  partners.add(b);
+  if (a instanceof Date) return Object.is(a.getTime(), b.getTime());
   if (a instanceof RegExp) return a.toString() === b.toString();
   if (a instanceof Set) {
     if (a.size !== b.size) return false;
@@ -306,7 +352,10 @@ function deepEqual(a, b, seen = new WeakMap()) {
   }
   if (a instanceof Map) {
     if (a.size !== b.size) return false;
-    for (const [k, v] of a) if (!b.has(k) || !deepEqual(v, b.get(k), seen)) return false; return true;
+    for (const [k, v] of a) {
+      if (!b.has(k) || !deepEqual(v, b.get(k), seen)) return false;
+    }
+    return true;
   }
   const ka = Reflect.ownKeys(a), kb = Reflect.ownKeys(b);
   if (ka.length !== kb.length) return false;
@@ -314,7 +363,7 @@ function deepEqual(a, b, seen = new WeakMap()) {
 }
 ```
 
-در مصاحبه معمولاً نسخه‌ی ساده (primitive، آرایه، object ساده) کافی است؛ بعد بگویید Date، Map/Set و ارجاع حلقوی را چطور اضافه می‌کنید.
+دامنه‌ی این نسخه primitive، آرایه، object ساده، Date، RegExp، Map و Set در یک محیط اجراست. کلید Map و عضو Set با قواعد خودشان مقایسه می‌شوند. مقایسه‌ی ساختاری، یکسان بودن الگوی اشتراک ارجاع‌ها را الزام نمی‌کند.
 
 :::
 
@@ -325,8 +374,12 @@ function deepEqual(a, b, seen = new WeakMap()) {
 function deepClone(value, seen = new WeakMap()) {
   if (typeof value !== "object" || value === null) return value;
   if (seen.has(value)) return seen.get(value);
-  if (value instanceof Date) return new Date(value);
-  if (value instanceof RegExp) return new RegExp(value.source, value.flags);
+  if (value instanceof Date || value instanceof RegExp) {
+    const copy = value instanceof Date ? new Date(value) : new RegExp(value);
+    if (value instanceof RegExp) copy.lastIndex = value.lastIndex;
+    seen.set(value, copy);
+    return copy;
+  }
   if (value instanceof Map) {
     const m = new Map(); seen.set(value, m);
     value.forEach((v, k) => m.set(deepClone(k, seen), deepClone(v, seen)));
@@ -337,8 +390,13 @@ function deepClone(value, seen = new WeakMap()) {
     value.forEach((v) => s.add(deepClone(v, seen)));
     return s;
   }
-  const copy = Array.isArray(value) ? [] : Object.create(Object.getPrototypeOf(value)); seen.set(value, copy);                  // register before recursing
-  for (const key of Reflect.ownKeys(value)) copy[key] = deepClone(value[key], seen);
+  const copy = Array.isArray(value) ? [] : Object.create(Object.getPrototypeOf(value));
+  seen.set(value, copy);
+  for (const key of Reflect.ownKeys(value)) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if ("value" in descriptor) descriptor.value = deepClone(descriptor.value, seen);
+    Object.defineProperty(copy, key, descriptor);
+  }
   return copy;
 }
 ```
@@ -375,12 +433,14 @@ Follow-up: `fn.length` برای پارامترهای پیش‌فرض و rest ص�
 function memoize(fn, resolver = (...args) => JSON.stringify(args)) {
   const cache = new Map();
   function memoized(...args) {
-    const key = resolver(...args);
+    const key = resolver.apply(this, args);
     if (cache.has(key)) return cache.get(key);
     const result = fn.apply(this, args);
     cache.set(key, result);
-    if (result instanceof Promise) {
-      result.catch(() => cache.delete(key));   // do not cache failures
+    if (typeof result?.then === "function") {
+      Promise.resolve(result).catch(() => {
+        if (cache.get(key) === result) cache.delete(key);
+      });
     }
     return result;
   }
@@ -389,7 +449,7 @@ function memoize(fn, resolver = (...args) => JSON.stringify(args)) {
 }
 ```
 
-کش کردن خود Promise باعث می‌شود درخواست‌های هم‌زمان برای یک کلید فقط یک بار اجرا شوند. محدودیت‌ها: JSON.stringify برای object و تابع کلید مناسبی نیست؛ برای کش بی‌حد از LRU استفاده کنید.
+کش کردن خود Promise باعث می‌شود درخواست‌های هم‌زمان برای یک کلید فقط یک بار اجرا شوند. کلید پیش‌فرض برای ورودی‌های ساده و سازگار با JSON است. اگر خروجی به هویت object یا `this` وابسته است، کلید مناسب بدهید یا برای هر گیرنده کش جدا بسازید. برای محدود کردن حافظه از LRU استفاده کنید.
 
 :::
 
@@ -433,23 +493,28 @@ compose((x) => x + 1, (x) => x * 2)(3); // 7
 
 ```js
 const toPath = (path) =>
-  Array.isArray(path) ? path : path.replace(/\[(\w+)\]/g,
-".$1").split(".").filter(Boolean);
+  Array.isArray(path) ? path : path.replace(/\[(\d+)\]/g, ".$1").split(".").filter(Boolean);
 function get(obj, path, defaultValue) {
   let cur = obj;
   for (const key of toPath(path)) {
-    if (cur == null) return defaultValue;
+    if (cur == null || !Object.hasOwn(cur, key)) return defaultValue;
     cur = cur[key];
   }
   return cur === undefined ? defaultValue : cur;
 }
 function set(obj, path, value) {
   const keys = toPath(path);
+  if (!keys.length || keys.some((key) =>
+    !["string", "number", "symbol"].includes(typeof key) ||
+    ["__proto__", "constructor", "prototype"].includes(key))) {
+    throw new TypeError("Invalid path");
+  }
   let cur = obj;
   keys.forEach((key, i) => {
     if (i === keys.length - 1) { cur[key] = value; return; }
-    if (cur[key] == null || typeof cur[key] !== "object") {
-      cur[key] = /^\d+$/.test(keys[i + 1]) ? [] : {};   // create array for numeric keys}
+    if (!Object.hasOwn(cur, key) || cur[key] == null || typeof cur[key] !== "object") {
+      cur[key] = /^(0|[1-9]\d*)$/.test(String(keys[i + 1])) ? [] : {};
+    }
     cur = cur[key];
   });
   return obj;
@@ -465,7 +530,7 @@ function set(obj, path, value) {
 class Model {
   #attrs;
   #listeners = new Map();
-  constructor(initial = {}) { this.#attrs = { ...initial }; }
+  constructor(initial = {}) { this.#attrs = Object.assign(Object.create(null), initial); }
   get(key) { return this.#attrs[key]; }
   has(key) { return Object.prototype.hasOwnProperty.call(this.#attrs, key); }
   set(key, value) {
@@ -518,7 +583,7 @@ function createApiClient(baseUrl, defaults = {}) {
     const qs = new URLSearchParams(params).toString();
     const res = await fetch(qs ? `${url}?${qs}` : url, {
       method,
-      headers: { "Content-Type": "application/json", ...headers },
+      headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (!res.ok) {
@@ -532,8 +597,8 @@ function createApiClient(baseUrl, defaults = {}) {
 }
 const api = createApiClient("/api");
 const users = api.path("/users");             // immutable: safe to reuse
-users.query({ page: 2 }).get();
-users.path("/42").headers({ "X-Trace": "1" }).delete();
+// await users.query({ page: 2 }).get();
+// await users.path("/42").headers({ "X-Trace": "1" }).delete();
 ```
 
 immutable بودن هر حلقه (ساختن config جدید) اجازه می‌دهد یک پیشوند را بارها و بدون تداخل استفاده کنید. Follow-up: interceptor، retry، لغو با AbortSignal و تایپ با TypeScript.
@@ -546,6 +611,7 @@ immutable بودن هر حلقه (ساختن config جدید) اجازه می‌
 ```js
 class LRUCache {
   constructor(capacity) {
+    if (!Number.isInteger(capacity) || capacity < 0) throw new RangeError("Invalid capacity");
     this.capacity = capacity;
     this.map = new Map();               // Map keeps insertion order
   }
@@ -578,7 +644,7 @@ class LRUCache {
 
 ```js
 // input: [{ user: 8, duration: 50, equipment: ["bench"] }, { user: 8, duration: 10,
-equipment: ["dumbbell", "bench"] }]
+//         equipment: ["dumbbell", "bench"] }]
 // output: [{ user: 8, duration: 60, equipment: ["bench", "dumbbell"] }]
 function mergeData(sessions) {
   const byUser = new Map();                       // keeps first-appearance order
@@ -590,7 +656,8 @@ function mergeData(sessions) {
       equipment.forEach((e) => row.equipment.add(e));
     }
   }
-  return [...byUser.values()].map((r) => ({ ...r, equipment: [...r.equipment].sort() }));}
+  return [...byUser.values()].map((r) => ({ ...r, equipment: [...r.equipment].sort() }));
+}
 ```
 
 :::
@@ -611,8 +678,11 @@ Array.prototype.myMap = function (callback, thisArg) {
 };
 Array.prototype.myFilter = function (callback, thisArg) {
   const out = [];
-  for (let i = 0; i < this.length; i++) {
-    if (i in this && callback.call(thisArg, this[i], i, this)) out.push(this[i]);
+  const len = this.length;
+  for (let i = 0; i < len; i++) {
+    if (!(i in this)) continue;
+    const value = this[i];
+    if (callback.call(thisArg, value, i, this)) out.push(value);
   }
   return out;
 };
@@ -631,7 +701,7 @@ Array.prototype.myReduce = function (callback, ...init) {
 Array.prototype.square = function () { return this.map((x) => x * x); };
 ```
 
-نکته‌ها: نادیده گرفتن خانه‌های خالی آرایه‌ی sparse، پشتیبانی thisArg، و خطای reduce روی آرایه‌ی خالی بدون مقدار اولیه. بگویید در کد واقعی prototype بومی را تغییر نمی‌دهید.
+دامنه‌ی این پیاده‌سازی آموزشی آرایه‌ی معمولی و callback معتبر است. نکته‌ها: نادیده گرفتن خانه‌های خالی آرایه‌ی sparse، پشتیبانی thisArg، و خطای reduce روی آرایه‌ی خالی بدون مقدار اولیه. بگویید در کد واقعی prototype بومی را تغییر نمی‌دهید.
 
 :::
 
@@ -643,19 +713,20 @@ Function.prototype.myBind = function (ctx, ...bound) {
   const fn = this;
   function boundFn(...args) {
     // when used with `new`, ignore ctx and use the new instance
-    return fn.apply(this instanceof boundFn ? this : ctx, [...bound, ...args]);
+    const allArgs = [...bound, ...args];
+    return new.target
+      ? Reflect.construct(fn, allArgs, new.target === boundFn ? fn : new.target)
+      : Reflect.apply(fn, ctx, allArgs);
   }
-  if (fn.prototype) boundFn.prototype = Object.create(fn.prototype);
+  if (fn.prototype) boundFn.prototype = fn.prototype;
   return boundFn;
 };
 Function.prototype.myCall = function (ctx, ...args) {
-  const target = ctx == null ? globalThis : Object(ctx);
-  const key = Symbol("fn");                // avoid clobbering existing keys
-  target[key] = this;
-  try { return target[key](...args); }
-  finally { delete target[key]; }
+  return Reflect.apply(this, ctx, args);
 };
 ```
+
+این نسخه آموزشی است. `Reflect.apply` مقدار this را درست به تابع می‌رساند و `Reflect.construct` سازنده‌ی class را هم پشتیبانی می‌کند. جزئیات تابع بومی bind، مثل `name`، `length` و ویژگی prototype تابع bound، بازسازی نشده‌اند.
 
 :::
 
@@ -664,20 +735,25 @@ Function.prototype.myCall = function (ctx, ...args) {
 
 ```js
 function flatten(arr, depth = Infinity) {
-  if (depth < 1) return arr.slice();
+  if (depth < 1) return arr.filter(() => true);
   return arr.reduce(
     (acc, x) => acc.concat(Array.isArray(x) ? flatten(x, depth - 1) : [x]),
     [],
   );
 }
-function flattenIterative(arr) {          // no recursion: safe for very deep input
-  const stack = [...arr], out = [];
+function flattenIterative(arr, depth = Infinity) {
+  const stack = [{ array: arr, index: 0, depth }], out = [];
   while (stack.length) {
-    const x = stack.pop();
-    if (Array.isArray(x)) stack.push(...x);
-    else out.push(x);
+    const frame = stack[stack.length - 1];
+    if (frame.index === frame.array.length) { stack.pop(); continue; }
+    const index = frame.index++;
+    if (!(index in frame.array)) continue;
+    const value = frame.array[index];
+    if (Array.isArray(value) && frame.depth > 0) {
+      stack.push({ array: value, index: 0, depth: frame.depth - 1 });
+    } else out.push(value);
   }
-  return out.reverse();
+  return out;
 }
 flatten([1, [2, [3, [4]]]], 1); // [1, 2, [3, [4]]]
 ```
@@ -691,19 +767,19 @@ flatten([1, [2, [3, [4]]]], 1); // [1, 2, [3, [4]]]
 
 ```js
 function getElementsByTagName(root, tagName) {
-  const target = tagName.toUpperCase();
+  const target = tagName.toUpperCase(); // HTML tags
   const result = [];
   const stack = [...root.children].reverse();   // DFS, document order, root excluded
   while (stack.length) {
     const el = stack.pop();
-    if (el.tagName === target) result.push(el);
+    if (tagName === "*" || el.tagName === target) result.push(el);
     for (let i = el.children.length - 1; i >= 0; i--) stack.push(el.children[i]);
   }
   return result;
 }
 ```
 
-نسخه‌ی بازگشتی هم قابل قبول است؛ نسخه‌ی پشته‌ای در درخت‌های خیلی عمیق stack overflow نمی‌دهد. -Follow up: `getElementsByClassName` (با `classList.contains`) و پشتیبانی `"*"`.
+نسخه‌ی بازگشتی هم قابل قبول است؛ نسخه‌ی پشته‌ای در درخت‌های خیلی عمیق stack overflow نمی‌دهد. این نسخه برای تگ HTML یک آرایه‌ی ثابت می‌دهد. متد مرورگر یک HTMLCollection زنده می‌دهد. Follow-up: `getElementsByClassName` با `classList.contains`.
 
 :::
 
@@ -716,21 +792,26 @@ function getPath(root, node) {
   const path = [];
   while (node !== root) {
     const parent = node.parentNode;
+    if (!parent) return null;
     path.push(Array.prototype.indexOf.call(parent.childNodes, node));
     node = parent;
   }
   return path.reverse();
 }
 function findCorresponding(rootA, rootB, nodeA) {
-  return getPath(rootA, nodeA).reduce((node, index) => node.childNodes[index], rootB);}
+  const path = getPath(rootA, nodeA);
+  return path?.reduce((node, index) => node?.childNodes[index], rootB) ?? null;
+}
 // Alternative: walk both trees in parallel (no path array)
 function findCorrespondingParallel(rootA, rootB, target) {
   const stackA = [rootA], stackB = [rootB];
   while (stackA.length) {
     const a = stackA.pop(), b = stackB.pop();
     if (a === target) return b;
-    stackA.push(...a.childNodes);
-    stackB.push(...b.childNodes);
+    for (let i = 0; i < a.childNodes.length; i++) {
+      stackA.push(a.childNodes[i]);
+      stackB.push(b.childNodes[i]);
+    }
   }
   return null;
 }
@@ -766,7 +847,9 @@ function installConsoleHistory() {
 ```js
 function delegate(parent, selector, type, handler) {
   function listener(event) {
-    const match = event.target.closest(selector);
+    const target = event.target;
+    const element = target?.nodeType === 1 ? target : target?.parentElement;
+    const match = element?.closest(selector);
     if (match && parent.contains(match)) handler.call(match, event, match);
   }
   parent.addEventListener(type, listener);

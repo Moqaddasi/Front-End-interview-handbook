@@ -125,7 +125,7 @@ export default async function Page() {
 4. **نتیجه** بدون reload کامل؛ state کلاینت (cache TanStack Query، اتصال WebSocket در layout) باقی می‌ماند.
 :::
 
-این ناوبری **soft navigation** است. `router.refresh()` payload مسیر فعلی را دوباره از سرور می‌گیرد (مثلاً بعد از تغییر داده) بدون اینکه state کلاینت از بین برود. بعد از Server Action، `revalidatePath` یا `revalidateTag` همین کار را برای بخش‌های تحت تأثیر انجام می‌دهد.
+این ناوبری **soft navigation** است. `router.refresh()` payload مسیر فعلی را دوباره از سرور می‌گیرد (مثلاً بعد از تغییر داده) بدون اینکه state کلاینت از بین برود. برای تغییر داده، API باطل‌سازی را بر اساس دو نیاز انتخاب کن: تازه شدن مسیر یا تازه شدن داده‌ی دارای tag. `router.refresh()` به‌تنهایی Data Cache سرور را باطل نمی‌کند.
 
 ### مرز «use client» دقیقاً چه می‌کند
 
@@ -242,7 +242,7 @@ export default function Page() {
 
 ## ۸.۶ Server Actions
 
-```jsx
+```ts
 // app/actions.ts
 "use server";
 export async function addToWatchlist(prev: State, formData: FormData): Promise<State> {
@@ -256,7 +256,7 @@ export async function addToWatchlist(prev: State, formData: FormData): Promise<S
 }
 ```
 
-Server Action تابعی است که روی سرور اجرا می‌شود ولی از فرم یا Client Component صدا زده می‌شود. Next.js برایش یک endpoint POST می‌سازد. با `<form action={...}>` حتی قبل از hydration کار می‌کند (progressive enhancement).
+Server Action تابعی است که روی سرور اجرا می‌شود ولی از فرم یا Client Component صدا زده می‌شود. Next.js برایش یک endpoint POST می‌سازد. در فرمِ Server Component، ارسال مستقیم Server Action بدون JavaScript هم کار می‌کند. در Client Component، Next.js ارسال پیش از hydration را در صف می‌گذارد. فرم به‌طور مستقیم فقط `FormData` را پاس می‌دهد. نمونه‌ی دوآرگومانی بالا را با `useActionState(addToWatchlist, { error: null })` وصل کن و dispatcher برگشتی را به `action` بده (بخش ۴.۵).
 
 :::warn[هر Server Action یک endpoint عمومی است]
 هر کسی می‌تواند آن را با هر ورودی‌ای صدا بزند. احراز هویت، بررسی دسترسی، اعتبارسنجی ورودی و rate limit داخل خود action لازم است. فقط پنهان بودن دکمه در UI کافی نیست.
@@ -276,7 +276,7 @@ caching در Next.js بین نسخه‌ها زیاد تغییر کرده و قب
 
 - **نسخه‌ی ۱۴**: `fetch` به‌طور پیش‌فرض cache می‌شد، که منبع سردرگمی زیادی بود.
 - **نسخه‌ی ۱۵**: پیش‌فرض cache نشدن شد و باید صریح گفت (`cache: "force-cache"` یا `next: { revalidate }`).
-- **نسخه‌ی ۱۶**: مدل **Cache Components** با فعال کردن `cacheComponents: true` در `next.config`. با directive `"use cache"` روی یک تابع، کامپوننت یا فایل صریحاً می‌گویی چه چیزی cache شود، با `cacheLife` مدت آن را و با `cacheTag` برچسبش را تعیین می‌کنی. این مدل با Partial Prerendering ترکیب شده است: بخش ایستای صفحه از قبل ساخته می‌شود و بخش‌های پویا داخل Suspense stream می‌شوند. `revalidateTag` در این نسخه آرگومان دوم (پروفایل cacheLife) هم می‌گیرد ([اعلامیه‌ی Next.js 16](https://nextjs.org/blog/next-16)). در مصاحبه مفاهیم بالا را بگو و صادقانه اعلام کن که جزئیات API به نسخه بستگی دارد.
+- **نسخه‌ی ۱۶**: مدل **Cache Components** با فعال کردن `cacheComponents: true` در `next.config`. با directive `"use cache"` روی یک تابع، کامپوننت یا فایل صریحاً می‌گویی چه چیزی cache شود، با `cacheLife` مدت آن را و با `cacheTag` برچسبش را تعیین می‌کنی. این مدل با Partial Prerendering ترکیب شده است: بخش ایستای صفحه از قبل ساخته می‌شود و بخش‌های پویا داخل Suspense stream می‌شوند. `revalidateTag` در این نسخه آرگومان دوم (پروفایل cacheLife) هم می‌گیرد ([اعلامیه‌ی Next.js 16](https://nextjs.org/blog/next-16)). برای نمونه، بعد از ویرایش عنوان یک پست در Server Action، `updateTag("post:42")` باعث می‌شود خواندن بعدی داده‌ی جدید را بگیرد. در فهرست عمومی که کمی تأخیر قابل قبول است، `revalidateTag("posts", "max")` می‌تواند نسخه‌ی قبلی را نشان بدهد و هم‌زمان آن را تازه کند. فرم تک‌آرگومانی `revalidateTag(tag)` منسوخ شده است. [updateTag](https://nextjs.org/docs/app/api-reference/functions/updateTag) · [revalidateTag](https://nextjs.org/docs/app/api-reference/functions/revalidateTag)
 
 ## ۸.۸ Proxy (Middleware)، Route Handler و Metadata
 
@@ -314,7 +314,7 @@ app/trade/
 | شروع سرد | کندتر | بسیار سریع |
 | مناسب | اکثر صفحه‌ها و API، کار با دیتابیس | منطق سبک و حساس به تأخیر |
 
-از نسخه‌ی ۱۶، **`proxy.ts` (جانشین `middleware.ts`) روی Node.js runtime اجرا می‌شود** تا runtime آن قابل پیش‌بینی باشد. فایل `middleware.ts` هنوز کار می‌کند ولی deprecated شده است ([اعلامیه‌ی Next.js 16](https://nextjs.org/blog/next-16)). اگر پروژه روی نسخه‌ی ۱۵ یا قبل است، middleware روی Edge اجرا می‌شد و محدودیت‌های آن را داشت.
+از نسخه‌ی ۱۶، **`proxy.ts` (جانشین `middleware.ts`) روی Node.js runtime اجرا می‌شود** تا runtime آن قابل پیش‌بینی باشد. فایل `middleware.ts` هنوز کار می‌کند ولی deprecated شده است ([اعلامیه‌ی Next.js 16](https://nextjs.org/blog/next-16)). در نسخه‌ی ۱۵، Edge پیش‌فرض بود و runtimeِ Node.js در ۱۵٫۵ پایدار شد. runtime و نام فایل را از مستندات نسخه‌ی پروژه چک کن.
 
 ### Deploy
 
@@ -406,7 +406,7 @@ segment `[locale]` در ابتدای مسیرها؛ تشخیص زبان در pro
 :::question{id="next-ea27408f" level="mid"}
 #### چه چیزهایی را نمی‌توان از Server به Client به عنوان prop فرستاد؟
 
-فقط مقادیر serializable قابل ارسال‌اند: رشته، عدد، boolean، null، آرایه، object ساده، Date، Map، Set و Promise. تابع (به جز Server Action)، نمونه‌ی class، Symbol و شیءهایی با متد قابل ارسال نیستند. یک نکته‌ی امنیتی هم هست: هر چیزی که به Client Component پاس داده شود در HTML و payload دیده می‌شود، پس داده‌ی حساس (مثلاً کل رکورد کاربر از دیتابیس) را فیلتر کن و فقط فیلدهای لازم را بفرست.
+فقط مقادیر serializable قابل ارسال‌اند: رشته، عدد، boolean، null، آرایه، object ساده، Date، Map، Set و Promise. تابع (به جز Server Action)، نمونه‌ی class، Symbol محلی و شیءهایی با متد قابل ارسال نیستند. Symbol ثبت‌شده با `Symbol.for()` قابل انتقال است. props ارسالی ممکن است در HTML یا RSC payload دیده شوند، پس داده‌ی حساس (مثلاً کل رکورد کاربر از دیتابیس) را فیلتر کن و فقط فیلدهای لازم را بفرست.
 
 :::
 
@@ -445,7 +445,7 @@ SSG در build ساخته می‌شود و سریع‌ترین است ولی د�
 :::question{id="next-9985d7cc" level="mid"}
 #### Server Actions چه هستند و چه ملاحظات امنیتی دارند؟
 
-توابعی با `"use server"` که روی سرور اجرا می‌شوند و مستقیم از فرم یا Client Component صدا زده می‌شوند. Next.js برایشان endpoint POST می‌سازد. با `<form action>` قبل از hydration هم کار می‌کنند و با `useActionState` وضعیت pending و خطا را می‌دهند.
+توابعی با `"use server"` که روی سرور اجرا می‌شوند و مستقیم از فرم یا Client Component صدا زده می‌شوند. Next.js برایشان endpoint POST می‌سازد. فرم Server Component می‌تواند بدون JavaScript ارسال شود و در Client Component ارسال اولیه تا hydration در صف می‌ماند. `useActionState` state قبلی و داده‌ی فرم را به اکشن می‌دهد و وضعیت pending را به UI برمی‌گرداند.
 
 امنیت: هر action یک endpoint عمومی است و هر کسی می‌تواند با هر ورودی صدایش بزند. پس احراز هویت، بررسی دسترسی (آیا این کاربر مالک این سفارش است؟)، اعتبارسنجی با Zod و rate limit داخل خود action لازم است. بعد از تغییر هم `revalidatePath` یا `revalidateTag`.
 

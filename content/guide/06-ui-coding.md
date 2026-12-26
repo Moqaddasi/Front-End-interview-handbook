@@ -8,7 +8,70 @@ description: "کامپوننت‌هایی که در مصاحبه‌ها از ص�
 :::note
 #### چک‌لیست هر سوال UI
 
-۱) state را کمینه و منبع حقیقت را واحد نگه دارید. ۲) حالت‌های loading، خالی و خطا. ۳) کیبورد و ARIA. ۴) props قابل تنظیم برای استفاده‌ی مجدد. ۵) پاک‌سازی تایمر و listener. ۶) اگر Vanilla خواستند: ساختار DOM، event delegation و یک تابع `render()`.
+۱) state را کمینه و منبع حقیقت را واحد نگه دارید. ۲) حالت‌های loading، خالی و خطا. ۳) کیبورد و ARIA. ۴) props قابل تنظیم برای استفاده‌ی مجدد. ۵) پاک‌سازی تایمر و listener. ۶) اگر Vanilla خواستند، ساختار DOM و event delegation را جدا توضیح دهید.
+
+نمونه‌های زیر با این CSS مشترک اجرا می‌شوند. در عرض ۳۲۰ پیکسل هم با Tab و Shift+Tab مسیر فوکوس را امتحان کنید. در صفحه‌خوان، نام کنترل، وضعیت انتخاب یا باز بودن، اعلان نتیجه و محل فوکوس پس از خطا یا بستن پنجره را بررسی کنید.
+
+```css
+.exercise-control:focus-visible,
+.exercise-tablist :focus-visible,
+.exercise-table :focus-visible,
+.exercise-carousel :focus-visible,
+.exercise-backdrop :focus-visible,
+.exercise-list :focus-visible,
+.exercise-code input:focus-visible,
+.exercise-grid :focus-visible,
+.ac :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.exercise-tablist { display: flex; flex-wrap: wrap; gap: .5rem; }
+.exercise-tablist button,
+.exercise-carousel button,
+.exercise-stars button { min-block-size: 2.75rem; min-inline-size: 2.75rem; }
+.ac { min-inline-size: 0; overflow-wrap: anywhere; }
+.ac label, .exercise-table label { display: block; }
+.ac input, .exercise-table input { inline-size: min(100%, 24rem); }
+.ac [role="option"] { padding: .375rem .5rem; cursor: pointer; }
+.ac [role="option"][aria-selected="true"] { outline: 2px solid currentColor; outline-offset: -2px; }
+.ac ul { max-block-size: 12rem; overflow: auto; margin-block: .5rem; }
+.ac p:empty, .exercise-sr-only {
+  position: absolute; inline-size: 1px; block-size: 1px;
+  padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.exercise-table-scroll { max-inline-size: 100%; overflow: auto; }
+.exercise-table-scroll table { inline-size: 100%; border-collapse: collapse; }
+.exercise-table-scroll td, .exercise-table-scroll th {
+  padding: .5rem; border: 1px solid currentColor; overflow-wrap: anywhere;
+}
+.exercise-pager, .exercise-carousel-controls, .exercise-stars {
+  display: flex; flex-wrap: wrap; gap: .5rem; align-items: center;
+}
+.exercise-carousel img { display: block; max-inline-size: 100%; block-size: auto; }
+.exercise-carousel [aria-current="true"] { border: 3px double currentColor; }
+.exercise-code { min-inline-size: 0; }
+.exercise-code input { inline-size: min(100%, 16ch); font: inherit; }
+.exercise-files { padding-inline-start: 1.25rem; overflow-wrap: anywhere; }
+.exercise-files ul { padding-inline-start: 1.25rem; }
+.exercise-files button { max-inline-size: 100%; overflow-wrap: anywhere; }
+.exercise-backdrop {
+  position: fixed; inset: 0; z-index: 20; display: grid; grid-template-rows: minmax(0, 1fr); place-items: center;
+  padding: 1rem; background: rgb(0 0 0 / 55%);
+}
+.exercise-dialog {
+  box-sizing: border-box; inline-size: min(100%, 36rem); max-block-size: 100%;
+  min-block-size: 0; overflow: auto; overscroll-behavior: contain;
+  padding: 1rem; background: Canvas; color: CanvasText; overflow-wrap: anywhere;
+}
+.exercise-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .5rem; max-inline-size: 12.5rem;
+}
+.exercise-grid button { aspect-ratio: 1; background: Canvas; color: CanvasText; }
+.exercise-grid [aria-pressed="true"] { border: 3px double currentColor; }
+.exercise-list { box-sizing: border-box; overflow: auto; }
+.exercise-list ul { box-sizing: border-box; margin: 0; padding: 0; list-style: none; }
+```
 
 :::
 
@@ -42,8 +105,8 @@ function Accordion({ sections, allowMultiple = false }) {
         return (
           <div key={s.id ?? i}>
             <h3>
-              <button
-                ref={(el) => (headerRefs.current[i] = el)}
+              <button type="button"
+                ref={(el) => { headerRefs.current[i] = el; }}
                 id={headerId}
                 aria-expanded={isOpen}
                 aria-controls={panelId}
@@ -71,36 +134,44 @@ function Accordion({ sections, allowMultiple = false }) {
 #### Tabs با الگوی ARIA و roving tabindex (+ همگام با URL)
 
 ```jsx
-function Tabs({ tabs, defaultIndex = 0, syncWithUrl = false }) {
-  const [active, setActive] = useState(() => {
-    if (!syncWithUrl) return defaultIndex;
-    const fromUrl = new URLSearchParams(location.search).get("tab");
-    const i = tabs.findIndex((t) => t.id === fromUrl);
-    return i === -1 ? defaultIndex : i;
-  });
+function Tabs({ tabs, defaultIndex = 0, syncWithUrl = false, dir = "ltr" }) {
+  const [selectedId, setSelectedId] = useState(tabs[defaultIndex]?.id);
+  const index = tabs.findIndex((t) => t.id === selectedId);
+  const active = index < 0 ? 0 : index;
+  useEffect(() => {
+    if (!syncWithUrl) return;
+    const readUrl = () => {
+      const id = new URLSearchParams(window.location.search).get("tab");
+      setSelectedId(tabs.some((t) => t.id === id) ? id : tabs[defaultIndex]?.id);
+    };
+    readUrl();
+    window.addEventListener("popstate", readUrl);
+    return () => window.removeEventListener("popstate", readUrl);
+  }, [syncWithUrl, tabs, defaultIndex]);
   const refs = useRef([]);
   const baseId = useId();
   const select = (i) => {
-    setActive(i);
+    setSelectedId(tabs[i].id);
     refs.current[i]?.focus();
     if (syncWithUrl) {
-      const url = new URL(location.href);
+      const url = new URL(window.location.href);
       url.searchParams.set("tab", tabs[i].id);
-      history.replaceState(null, "", url);
+      window.history.replaceState(window.history.state, "", url);
     }
   };
   const onKeyDown = (e) => {
     const n = tabs.length;
-    const map = { ArrowRight: active + 1, ArrowLeft: active - 1, Home: 0, End: n - 1 }; if (e.key in map) { e.preventDefault(); select((map[e.key] + n) % n); }
+    const step = dir === "rtl" ? -1 : 1;
+    const map = { ArrowRight: active + step, ArrowLeft: active - step, Home: 0, End: n - 1 };
+    if (Object.hasOwn(map, e.key)) { e.preventDefault(); select((map[e.key] + n) % n); }
   };
-  // note: in RTL, swap ArrowRight/ArrowLeft
   return (
-    <div>
-      <div role="tablist" aria-label="Sections" onKeyDown={onKeyDown}>
+    <div dir={dir}>
+      <div className="exercise-tablist" role="tablist" aria-label="بخش‌ها" onKeyDown={onKeyDown}>
         {tabs.map((t, i) => (
-          <button
+          <button type="button"
             key={t.id}
-            ref={(el) => (refs.current[i] = el)}
+            ref={(el) => { refs.current[i] = el; }}
             role="tab"
             id={`${baseId}-tab-${i}`}
             aria-selected={i === active}
@@ -127,82 +198,107 @@ function Tabs({ tabs, defaultIndex = 0, syncWithUrl = false }) {
 :::question{id="g6-u3" n="U3" level="senior" companies="Google، Amazon، Microsoft"}
 #### Autocomplete با debounce، لغو درخواست، کش و الگوی combobox
 
-```js
-function Autocomplete({ fetchSuggestions, onSelect, minLength = 2, debounceMs = 250 }) {const [query, setQuery] = useState("");
-  const [items, setItems] = useState([]);
-  const [status, setStatus] = useState("idle");      // idle | loading | error | success const [open, setOpen] = useState(false);
+```jsx
+function Autocomplete({ fetchSuggestions, onSelect, minLength = 2, debounceMs = 250 }) {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [composing, setComposing] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
-  const cache = useRef(new Map());
+  const [attempt, setAttempt] = useState(0);
+  const [response, setResponse] = useState(null);
+  const inputRef = useRef(null);
+  const cache = useMemo(() => new Map(), [fetchSuggestions]);
+  const inputId = useId();
   const listId = useId();
+  const q = query.trim();
+  const showList = open && !composing && q.length >= minLength;
+  const current = response?.query === q && response.attempt === attempt && response.cache === cache
+    ? response : null;
+  const items = current?.items ?? [];
+  const expanded = showList && items.length > 0;
+  const active = expanded ? items[activeIndex] : undefined;
+
   useEffect(() => {
-    const q = query.trim();
-    if (q.length < minLength) { setItems([]); setStatus("idle"); return; }
-    if (cache.current.has(q)) { setItems(cache.current.get(q)); setStatus("success"); return; }
+    if (active) document.getElementById(`${listId}-${activeIndex}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [active, activeIndex, listId]);
+
+  useEffect(() => {
+    if (!showList) return;
+    const hit = cache.get(q);
+    if (hit && Date.now() - hit.time < 60_000) {
+      cache.delete(q);
+      cache.set(q, hit);
+      setResponse({ query: q, attempt, cache, items: hit.items });
+      return;
+    }
+    cache.delete(q);
     const controller = new AbortController();
     const timer = setTimeout(async () => {
-      setStatus("loading");
       try {
-        const result = await fetchSuggestions(q, { signal: controller.signal });
-        cache.current.set(q, result);
-        setItems(result);
-        setStatus("success");
-        setActiveIndex(-1);
-      } catch (err) {
-        if (err.name !== "AbortError") setStatus("error");
+        const items = await fetchSuggestions(q, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        cache.set(q, { items, time: Date.now() });
+        if (cache.size > 50) cache.delete(cache.keys().next().value);
+        setResponse({ query: q, attempt, cache, items });
+      } catch {
+        if (!controller.signal.aborted) setResponse({ query: q, attempt, cache, error: true });
       }
     }, debounceMs);
-    return () => { clearTimeout(timer); controller.abort(); };  // cancels stale requests}, [query, minLength, debounceMs, fetchSuggestions]);
-  const choose = (item) => {
-    setQuery(item.label);
-    setOpen(false);
-    onSelect?.(item);
-  };
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [q, showList, attempt, cache, debounceMs, fetchSuggestions]);
+
+  const close = () => { setOpen(false); setActiveIndex(-1); };
+  const choose = (item) => { setQuery(item.label); close(); onSelect?.(item); };
   const onKeyDown = (e) => {
-    if (!open && e.key === "ArrowDown") { setOpen(true); return; }
-    if (e.key === "ArrowDown") { e.preventDefault(); setActiveIndex((i) => Math.min(i + 1, items.length - 1)); }
-    if (e.key === "ArrowUp")   { e.preventDefault(); setActiveIndex((i) => Math.max(i - 1, 0)); }
-    if (e.key === "Enter" && activeIndex >= 0) { e.preventDefault();
-choose(items[activeIndex]); }
-    if (e.key === "Escape") setOpen(false);
+    if (composing || e.nativeEvent.isComposing) return;
+    if (e.key === "Escape" && showList) { e.preventDefault(); close(); }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (q.length < minLength) return;
+      e.preventDefault();
+      setOpen(true);
+      if (items.length) setActiveIndex((i) => e.key === "ArrowDown"
+        ? (i + 1) % items.length : (i <= 0 ? items.length - 1 : i - 1));
+    }
+    if (e.key === "Enter" && active) { e.preventDefault(); choose(active); }
   };
-  const showList = open && query.trim().length >= minLength;
+
   return (
-    <div className="ac">
-      <input
-        role="combobox"
-        aria-expanded={showList}
-        aria-controls={listId}
-        aria-autocomplete="list"
-        aria-activedescendant={activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined} value={query}
-        onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
+    <div className="ac" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) close(); }}>
+      <label htmlFor={inputId}>جست‌وجو</label>
+      <input id={inputId} ref={inputRef} role="combobox" value={query}
+        aria-expanded={expanded} aria-controls={expanded ? listId : undefined} aria-autocomplete="list"
+        aria-activedescendant={active ? `${listId}-${activeIndex}` : undefined}
+        onChange={(e) => { setQuery(e.target.value); setActiveIndex(-1); setOpen(true); }}
+        onCompositionStart={() => setComposing(true)}
+        onCompositionEnd={() => setComposing(false)}
         onKeyDown={onKeyDown}
-        onBlur={() => setTimeout(() => setOpen(false), 100)}  // allow click on option />
-      {showList && (
-        <ul role="listbox" id={listId}>
-          {status === "loading" && <li aria-live="polite">Loading…</li>}
-          {status === "error" && <li role="alert">Something went wrong</li>}
-          {status === "success" && items.length === 0 && <li>No results</li>}
-          {items.map((item, i) => (
-            <li key={item.id} id={`${listId}-${i}`} role="option" aria-selected={i === activeIndex}
-                onMouseDown={(e) => e.preventDefault()} onClick={() => choose(item)}>
-              <Highlight text={item.label} query={query} />
-            </li>
-          ))}
-        </ul>
+      />
+      {expanded && (
+          <ul role="listbox" id={listId} aria-label="پیشنهادها">
+            {items.map((item, i) => (
+              <li key={item.id} id={`${listId}-${i}`} role="option" aria-selected={i === activeIndex}
+                  onMouseDown={(e) => e.preventDefault()} onClick={() => choose(item)}>
+                {item.label}
+              </li>
+            ))}
+          </ul>
+      )}
+      <p role="status" aria-atomic="true">{showList && !current?.error
+        ? !current ? "در حال جست‌وجو…" : items.length ? `${items.length} پیشنهاد` : "نتیجه‌ای نیست."
+        : ""}</p>
+      <p role="alert">{showList && current?.error ? "گرفتن پیشنهادها ناموفق بود." : ""}</p>
+      {showList && current?.error && (
+        <button type="button" onClick={() => {
+          inputRef.current?.focus();
+          setAttempt((n) => n + 1);
+        }}>تلاش دوباره</button>
       )}
     </div>
   );
 }
-function Highlight({ text, query }) {
-  const i = text.toLowerCase().indexOf(query.toLowerCase());
-  if (i === -1 || !query) return text;
-  return <>{text.slice(0, i)}<mark>{text.slice(i, i + query.length)}</mark>{text.slice(i + query.length)}</>;
-}
 ```
 
-سه نکته‌ی اصلی که مصاحبه‌کننده دنبالش است: **debounce** (تایمر در effect با cleanup)، **race condition** (abort در cleanup تا جواب کهنه state را بازنویسی نکند)، و **کش**. `fetchSuggestions` باید از والد پایدار (memo‌شده) بیاید
-
-وگرنه effect بی‌دلیل اجرا می‌شود.
+سه نکته‌ی اصلی: **debounce** با پاک‌سازی تایمر، **جلوگیری از پاسخ کهنه** با abort و بررسی signal بعد از await، و **کش محدود** با ۵۰ ورودی و اعتبار یک‌دقیقه‌ای. `fetchSuggestions` را پایدار نگه دارید تا effect و کش با هر رندر از نو ساخته نشوند. هنگام ترکیب حروف با IME، جست‌وجو تا اتمام ترکیب صبر می‌کند. کنترل‌های انتخاب و aria فقط به گزینه‌های قابل مشاهده اشاره می‌کنند.
 
 :::
 
@@ -211,6 +307,7 @@ function Highlight({ text, query }) {
 
 ```jsx
 function DataTable({ rows, columns, pageSizeOptions = [5, 10, 20] }) {
+  const filterId = useId();
   const [sort, setSort] = useState({ key: null, dir: "asc" });
   const [filter, setFilter] = useState("");
   const [page, setPage] = useState(0);
@@ -221,7 +318,7 @@ function DataTable({ rows, columns, pageSizeOptions = [5, 10, 20] }) {
       ? rows.filter((r) => columns.some((c) =>
 String(r[c.key]).toLowerCase().includes(f)))
       : rows;
-    if (sort.key) {
+    if (sort.key !== null) {
       const dir = sort.dir === "asc" ? 1 : -1;
       out = [...out].sort((a, b) => {                     // copy: never mutate props
         const x = a[sort.key], y = b[sort.key];
@@ -232,40 +329,47 @@ String(r[c.key]).toLowerCase().includes(f)))
     return out;
   }, [rows, columns, filter, sort]);
   const pageCount = Math.max(1, Math.ceil(processed.length / pageSize));
-  const safePage = Math.min(page, pageCount - 1);         // stay valid after filtering const visible = processed.slice(safePage * pageSize, (safePage + 1) * pageSize);
+  const safePage = Math.min(page, pageCount - 1);
+  const visible = processed.slice(safePage * pageSize, (safePage + 1) * pageSize);
   const toggleSort = (key) =>
-    setSort((s) => ({ key, dir: s.key === key && s.dir === "asc" ? "desc" : "asc" })); return (
-    <div>
-      <input placeholder="Filter…" aria-label="Filter rows" value={filter}
+    setSort((s) => ({ key, dir: s.key === key && s.dir === "asc" ? "desc" : "asc" }));
+  return (
+    <div className="exercise-table">
+      <label htmlFor={filterId}>فیلتر ردیف‌ها</label>
+      <input id={filterId} value={filter}
              onChange={(e) => { setFilter(e.target.value); setPage(0); }} />
+      <div className="exercise-table-scroll exercise-control" role="region" aria-label="جدول نتایج" tabIndex={0}>
       <table>
         <thead>
           <tr>
             {columns.map((c) => (
-              <th key={c.key} aria-sort={sort.key === c.key ? (sort.dir === "asc" ?
-"ascending" : "descending") : "none"}>
-                <button onClick={() => toggleSort(c.key)}>{c.label}</button>
+              <th key={c.key} scope="col" aria-sort={sort.key === c.key ? (sort.dir === "asc" ?
+"ascending" : "descending") : undefined}>
+                <button type="button" onClick={() => toggleSort(c.key)}>{c.label}</button>
               </th>
             ))}
           </tr>
         </thead>
         <tbody>
           {visible.length === 0
-            ? <tr><td colSpan={columns.length}>No data</td></tr>
+            ? <tr><td colSpan={columns.length}>داده‌ای نیست.</td></tr>
             : visible.map((r) => (
                 <tr key={r.id}>{columns.map((c) => <td key={c.key}>{c.render ?
 c.render(r) : r[c.key]}</td>)}</tr>
               ))}
         </tbody>
       </table>
-      <div className="pager">
-        <select value={pageSize} aria-label="Rows per page"
-                onChange={(e) => { setPageSize(Number(e.target.value)); setPage(0); }}> {pageSizeOptions.map((n) => <option key={n} value={n}>{n} / page</option>)}
+      </div>
+      <div className="exercise-pager">
+        <select value={pageSize} aria-label="ردیف در هر صفحه"
+                onChange={(e) => { setPageSize(Number(e.target.value)); setPage(0); }}>
+          {pageSizeOptions.map((n) => <option key={n} value={n}>{n} ردیف</option>)}
         </select>
-        <button disabled={safePage === 0} onClick={() => setPage(safePage -
-1)}>Prev</button>
-        <span>Page {safePage + 1} of {pageCount}</span>
-        <button disabled={safePage >= pageCount - 1} onClick={() => setPage(safePage + 1)}>Next</button>
+        <button type="button" aria-disabled={safePage === 0}
+                onClick={() => { if (safePage > 0) setPage(safePage - 1); }}>قبلی</button>
+        <span role="status" aria-atomic="true">صفحهٔ {safePage + 1} از {pageCount}، {processed.length} نتیجه</span>
+        <button type="button" aria-disabled={safePage >= pageCount - 1}
+                onClick={() => { if (safePage < pageCount - 1) setPage(safePage + 1); }}>بعدی</button>
       </div>
     </div>
   );
@@ -280,106 +384,112 @@ Follow-up‌ها: صفحه‌بندی سمت سرور (state به query params �
 #### Image Carousel با پخش خودکار، مدت جدا برای هر اسلاید و کیبورد
 
 ```jsx
-function Carousel({ images, defaultDuration = 3000 }) {
+function Carousel({ images, defaultDuration = 3000, dir = "ltr" }) {
   const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const n = images.length;
-  const go = useCallback((i) => setIndex(((i % n) + n) % n), [n]);
+  const [playing, setPlaying] = useState(false);
   useEffect(() => {
-    if (paused || n < 2) return;
-    const duration = images[index].duration ?? defaultDuration;   // per-slide duration const t = setTimeout(() => go(index + 1), duration);          // setTimeout, not
-setInterval
-    return () => clearTimeout(t);
-  }, [index, paused, n, images, defaultDuration, go]);
+    const preference = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    if (!preference) return;
+    if (!preference.matches) setPlaying(true);
+    const stopOnReducedMotion = (e) => { if (e.matches) setPlaying(false); };
+    preference.addEventListener("change", stopOnReducedMotion);
+    return () => preference.removeEventListener("change", stopOnReducedMotion);
+  }, []);
+  const [hovering, setHovering] = useState(false);
+  const playbackRef = useRef(null);
+  const n = images.length;
+  const current = n ? index % n : 0;
+  const go = (i) => setIndex(((i % n) + n) % n);
+  const rotating = playing && !hovering && n > 1;
+  const duration = images[current]?.duration ?? defaultDuration;
+  useEffect(() => {
+    if (!rotating) return;
+    const timer = setTimeout(() => setIndex((current + 1) % n), duration);
+    return () => clearTimeout(timer);
+  }, [current, rotating, n, duration]);
   if (n === 0) return null;
+  const step = dir === "rtl" ? -1 : 1;
   return (
-    <section aria-roledescription="carousel" aria-label="Photos"
-             onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}
+    <section className="exercise-carousel" dir={dir} aria-roledescription="کاروسل" aria-label="تصاویر"
+             onMouseEnter={() => setHovering(true)} onMouseLeave={() => setHovering(false)}
+             onFocus={(e) => {
+               if (!e.currentTarget.contains(e.relatedTarget) &&
+                   (e.target !== playbackRef.current || e.target.matches(":focus-visible"))) {
+                 setPlaying(false);
+               }
+             }}
              onKeyDown={(e) => {
-               if (e.key === "ArrowRight") go(index + 1);
-               if (e.key === "ArrowLeft") go(index - 1);
+               if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+               e.preventDefault();
+               go(current + (e.key === "ArrowRight" ? step : -step));
              }}>
-      <div aria-live={paused ? "polite" : "off"}>
-        <img src={images[index].src} alt={images[index].alt} width="600" height="400" /> <p>{index + 1} / {n}</p>
+      {n > 1 && <button type="button" ref={playbackRef} onClick={() => setPlaying((p) => !p)}>
+        {playing ? "توقف پخش" : "شروع پخش"}
+      </button>}
+      <div aria-live={rotating ? "off" : "polite"} aria-atomic="true">
+        <img src={images[current].src} alt={images[current].alt} width="600" height="400" />
+        <p>{current + 1} / {n}</p>
       </div>
-      <button aria-label="Previous slide" onClick={() => go(index - 1)}>‹</button>
-      <button aria-label="Next slide" onClick={() => go(index + 1)}>›</button>
-      <button onClick={() => setPaused((p) => !p)}>{paused ? "Play" : "Pause"}</button> <div role="group" aria-label="Choose slide">
-        {images.map((img, i) => (
-          <button key={img.src} aria-label={`Slide ${i + 1}`} aria-current={i === index} onClick={() => go(i)} />
-        ))}
-      </div>
+      {n > 1 && (
+        <div className="exercise-carousel-controls">
+          <button type="button" aria-label="اسلاید قبلی" onClick={() => go(current - 1)}>‹</button>
+          <button type="button" aria-label="اسلاید بعدی" onClick={() => go(current + 1)}>›</button>
+          <div className="exercise-carousel-controls" role="group" aria-label="انتخاب اسلاید">
+            {images.map((img, i) => (
+              <button type="button" key={img.id ?? i} aria-label={`اسلاید ${i + 1}`}
+                      aria-current={i === current} onClick={() => go(i)}>{i + 1}</button>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 }
 ```
 
-چرا setTimeout و نه setInterval؟ چون با مدت متغیر هر اسلاید و با کلیک دستی کاربر، تایمر باید از نو شروع شود؛ effect با وابستگی `index` این را خودکار انجام می‌دهد. Follow-up: پیش‌بارگذاری تصویر بعدی، swipe لمسی، اسلاید بی‌نهایت با انیمیشن، احترام به prefers-reduced-motion.
+چرا setTimeout و نه setInterval؟ چون با مدت متغیر هر اسلاید و با کلیک دستی کاربر، تایمر باید از نو شروع شود؛ با تغییر اسلاید تایمر قبلی پاک می‌شود. وقتی فوکوس وارد کاروسل شود، پخش تا درخواست دوباره‌ی کاربر متوقف می‌ماند؛ خروج ماوس نباید آن را از نو روشن کند. با `prefers-reduced-motion: reduce` پخش خودکار شروع نمی‌شود. Follow-up: پیش‌بارگذاری تصویر بعدی و حرکت لمسی.
 
 :::
 
 :::question{id="g6-u6" n="U6" level="senior" companies="Stripe"}
 #### Auth Code Input (کد تأیید ۶ رقمی)
 
-```js
+```jsx
+function normalizeDigits(value) {
+  return value.replace(/[۰-۹٠-٩]/g, (digit) => String(digit.charCodeAt(0) & 15)).replace(/\D/g, "");
+}
+
 function CodeInput({ length = 6, onComplete }) {
-  const [digits, setDigits] = useState(() => Array(length).fill(""));
-  const refs = useRef([]);
-  const focus = (i) => refs.current[Math.max(0, Math.min(i, length - 1))]?.focus();
-  const update = (next) => {
-    setDigits(next);
-    if (next.every((d) => d !== "")) onComplete?.(next.join(""));
-  };
-  const onChange = (i, value) => {
-    const chars = value.replace(/\D/g, "");          // digits only
-    if (!chars) return;
-    const next = [...digits];
-    for (let k = 0; k < chars.length && i + k < length; k++) next[i + k] = chars[k]; //typing or autofill
-    update(next);
-    focus(i + chars.length);
-  };
-  const onKeyDown = (i, e) => {
-    if (e.key === "Backspace") {
-      e.preventDefault();
-      const next = [...digits];
-      if (next[i]) next[i] = "";
-      else if (i > 0) { next[i - 1] = ""; focus(i - 1); }
-      setDigits(next);
-    }
-    if (e.key === "ArrowLeft") focus(i - 1);
-    if (e.key === "ArrowRight") focus(i + 1);
-  };
-  const onPaste = (e) => {
-    e.preventDefault();
-    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, length);
-    if (!pasted) return;
-    const next = Array(length).fill("").map((_, k) => pasted[k] ?? "");
-    update(next);
-    focus(pasted.length);
+  const [code, setCode] = useState("");
+  const inputId = useId();
+  const hintId = useId();
+  const update = (value) => {
+    const next = normalizeDigits(value).slice(0, length);
+    setCode(next);
+    if (next.length === length && next !== code) onComplete?.(next);
   };
   return (
-    <fieldset dir="ltr">
-      <legend>Enter the {length}-digit code</legend>
-      {digits.map((d, i) => (
-        <input
-          key={i}
-          ref={(el) => (refs.current[i] = el)}
-          value={d}
-          inputMode="numeric"
-          autoComplete={i === 0 ? "one-time-code" : "off"}   // SMS autofill on mobile maxLength={length}                                  // allow autofill of the whole code
-          aria-label={`Digit ${i + 1}`}
-          onChange={(e) => onChange(i, e.target.value)}
-          onKeyDown={(e) => onKeyDown(i, e)}
-          onPaste={onPaste}
-          onFocus={(e) => e.target.select()}
-        />
-      ))}
-    </fieldset>
+    <div className="exercise-code">
+      <label htmlFor={inputId}>کد تأیید</label>
+      <p id={hintId}>کد {length} رقمی را وارد کنید.</p>
+      <input id={inputId} type="text" dir="ltr" name="verification-code"
+        autoComplete="one-time-code" inputMode="numeric" value={code}
+        aria-describedby={hintId}
+        onChange={(e) => update(e.target.value)}
+        onPaste={(e) => {
+          e.preventDefault();
+          const text = normalizeDigits(e.clipboardData.getData("text"));
+          if (text.length >= length) { update(text); return; }
+          const { selectionStart, selectionEnd } = e.currentTarget;
+          update(code.slice(0, selectionStart) + text + code.slice(selectionEnd));
+        }}
+      />
+    </div>
   );
 }
 ```
 
-موارد مرزی که امتیاز می‌آورند: paste کل کد، autofill پیامک با `autocomplete="one-time-code"`، Backspace روی خانه‌ی خالی، فقط ارقام، `dir="ltr"` در صفحه‌ی فارسی، و ارسال خودکار وقتی کامل شد.
+یک input بومی برای کد استفاده کن تا صفحه‌خوان یک برچسب و یک توقف Tab داشته باشد. paste کل کد، ارقام فارسی و عربی، Backspace، کد با صفر ابتدایی و `autocomplete="one-time-code"` را بررسی کن. اگر طرح بصری چند خانه دارد، آن‌ها را با CSS روی همان یک فیلد نمایش بده. تکمیل کد می‌تواند callback را صدا بزند؛ برای ارسال فرم، شرایط و پیام نتیجه را روشن کن.
 
 :::
 
@@ -389,33 +499,30 @@ function CodeInput({ length = 6, onComplete }) {
 ```jsx
 // data: [{ id, name, children?: [...] }]
 function FileExplorer({ data }) {
-  const sorted = (nodes) =>
-    [...nodes].sort((a, b) =>
-      Boolean(b.children) - Boolean(a.children) || a.name.localeCompare(b.name)); //
-folders first
+  const sorted = (nodes) => [...nodes].sort((a, b) =>
+    Number(Array.isArray(b.children)) - Number(Array.isArray(a.children)) || a.name.localeCompare(b.name));
   return (
-    <ul role="tree" aria-label="Files">
-      {sorted(data).map((node) => <TreeNode key={node.id} node={node} level={1} sorted= {sorted} />)}
+    <ul className="exercise-files" aria-label="فایل‌ها">
+      {sorted(data).map((node) => <TreeNode key={node.id} node={node} sorted={sorted} />)}
     </ul>
   );
 }
-function TreeNode({ node, level, sorted }) {
+function TreeNode({ node, sorted }) {
   const [expanded, setExpanded] = useState(false);
   const isFolder = Array.isArray(node.children);
   return (
-    <li role="treeitem" aria-level={level} aria-expanded={isFolder ? expanded :
-undefined}>
+    <li>
       {isFolder ? (
-        <button onClick={() => setExpanded((e) => !e)}>
-          {expanded ? "▾" : "▸"} {node.name}
+        <button type="button" aria-expanded={expanded} onClick={() => setExpanded((e) => !e)}>
+          <span aria-hidden="true">{expanded ? "▾" : "▸"}</span> {node.name}
         </button>
       ) : (
         <span>{node.name}</span>
       )}
       {isFolder && expanded && node.children.length > 0 && (
-        <ul role="group">
+        <ul>
           {sorted(node.children).map((child) => (
-            <TreeNode key={child.id} node={child} level={level + 1} sorted={sorted} />))}
+            <TreeNode key={child.id} node={child} sorted={sorted} />))}
         </ul>
       )}
     </li>
@@ -423,104 +530,138 @@ undefined}>
 }
 ```
 
-Follow-up‌ها (همان III و II سوال): ناوبری کامل کیبورد درخت (↑↓ بین آیتم‌های قابل دیدن، → باز کردن، ← بستن یا رفتن به والد) با roving tabindex؛ و نسخه‌ی «flat DOM» که درخت به یک لیست تخت از آیتم‌های قابل دیدن با تورفتگی بر اساس level تبدیل می‌شود (برای virtualization مفید است).
+این نسخه از فهرست تودرتو و دکمه‌ی باز و بسته کردن استفاده می‌کند. Follow-up برای نسخه‌ی ARIA tree: ناوبری کامل کیبورد درخت (↑↓ بین آیتم‌های قابل دیدن، → باز کردن، ← بستن یا رفتن به والد) با roving tabindex؛ و نسخه‌ی «flat DOM» که درخت به یک لیست تخت از آیتم‌های قابل دیدن با تورفتگی بر اساس level تبدیل می‌شود (برای virtualization مفید است).
 
 :::
 
 :::question{id="g6-u8" n="U8" level="mid"}
 #### Modal با Portal، focus trap و بستن با Esc
 
-```js
+```jsx
 function Modal({ open, onClose, title, children }) {
+  const [host, setHost] = useState(null);
   const dialogRef = useRef(null);
+  const headingRef = useRef(null);
+  const titleId = useId();
   useEffect(() => {
     if (!open) return;
-    const previouslyFocused = document.activeElement;
-    const dialog = dialogRef.current;
-    const focusables = () => dialog.querySelectorAll(
-      'a[href], button:not([disabled]), input, select, textarea,
-[tabindex]:not([tabindex="-1"])');
-    (focusables()[0] ?? dialog).focus();
-    document.body.style.overflow = "hidden";             // lock background scroll
-    const onKeyDown = (e) => {
-      if (e.key === "Escape") onClose();
-      if (e.key !== "Tab") return;
-      const list = focusables();
-      if (list.length === 0) return;
-      const first = list[0], last = list[list.length - 1];
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault();
-last.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault();
-first.focus(); }
-    };
-    document.addEventListener("keydown", onKeyDown);
+    const previousFocus = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    const portal = document.createElement("div");
+    const siblings = [...document.body.children].filter((el) => !el.hasAttribute("inert"));
+    document.body.append(portal);
+    for (const el of siblings) el.setAttribute("inert", "");
+    document.body.style.overflow = "hidden";
+    setHost(portal);
     return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      document.body.style.overflow = "";
-      previouslyFocused?.focus();                         // restore focus
+      portal.remove();
+      for (const el of siblings) el.removeAttribute("inert");
+      document.body.style.overflow = previousOverflow;
+      previousFocus?.focus();
     };
-  }, [open, onClose]);
-  if (!open) return null;
+  }, [open]);
+
+  const focusables = () => [...dialogRef.current.querySelectorAll(
+    'a[href], button, input, select, textarea, [tabindex]'
+  )].filter((el) => el.tabIndex >= 0 && !el.matches(":disabled, [type=hidden]") &&
+    !el.closest("[hidden], [inert]") && el.getClientRects().length > 0 &&
+    getComputedStyle(el).visibility === "visible");
+
+  useEffect(() => {
+    if (open && host?.isConnected) headingRef.current?.focus();
+  }, [open, host]);
+
+  if (!open || !host?.isConnected) return null;
   return createPortal(
-    <div className="backdrop" onClick={onClose}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="modal-title" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
-        <h2 id="modal-title">{title}</h2>
+    <div className="exercise-backdrop" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="exercise-dialog" ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
+           tabIndex={-1} onKeyDown={(e) => {
+             if (e.key === "Escape") { e.preventDefault(); onClose(); }
+             if (e.key !== "Tab") return;
+             const list = focusables();
+             const first = list[0], last = list[list.length - 1];
+             const focused = document.activeElement;
+             if (!first || !list.includes(focused) || focused === (e.shiftKey ? first : last)) {
+               e.preventDefault();
+               (e.shiftKey ? last : first)?.focus();
+             }
+           }}>
+        <h2 id={titleId} ref={headingRef} tabIndex={-1}>{title}</h2>
         {children}
-        <button onClick={onClose}>Close</button>
+        <button type="button" onClick={onClose}>بستن</button>
       </div>
     </div>,
-    document.body,
+    host,
   );
 }
 ```
 
-امروز عنصر بومی `<dialog>` با `showModal()` بخش زیادی از این کار (focus trap، Esc، inert کردن پس‌زمینه، `::backdrop`) را رایگان انجام می‌دهد؛ گفتن این نکته امتیاز دارد.
+این نمونه برای یک مودال در هر لحظه است. فوکوس ابتدا به عنوان مودال می‌رود تا محتوای بلند از ابتدای پنجره خوانده شود. با Tab وارد کنترل‌ها می‌شوید و پس از بستن، فوکوس به دکمهٔ بازکننده برمی‌گردد. برای مودال‌های تودرتو و مدیریت دقیق‌تر فوکوس معمولاً از یک ابزار آماده استفاده کنید. امروز عنصر بومی `<dialog>` با `showModal()` بخش زیادی از این کار (focus trap، Esc، inert کردن پس‌زمینه، `::backdrop`) را رایگان انجام می‌دهد؛ گفتن این نکته امتیاز دارد.
 
 :::
 
 :::question{id="g6-u9" n="U9" level="mid" companies="Amazon (infinite scrolling)"}
 #### اسکرول بی‌نهایت با IntersectionObserver
 
-```js
+```jsx
 function useInfiniteList(fetchPage) {
   const [items, setItems] = useState([]);
   const [cursor, setCursor] = useState(null);
   const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(false);
-  const loadingRef = useRef(false);                    // sync guard against double-
-trigger
+  const [error, setError] = useState(null);
+  const request = useRef(null);
+  const sentinelRef = useRef(null);
+
+  useEffect(() => () => request.current?.abort(), []);
   const loadMore = useCallback(async () => {
-    if (loadingRef.current || !hasMore) return;
-    loadingRef.current = true; setLoading(true);
+    if (!hasMore || (request.current && !request.current.signal.aborted)) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setLoading(true);
+    setError(null);
     try {
-      const { items: next, nextCursor } = await fetchPage(cursor);
-      setItems((prev) => [...prev, ...next]);
+      const { items: next, nextCursor } = await fetchPage(cursor, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      setItems((prev) => [...new Map([...prev, ...next].map((p) => [p.id, p])).values()]);
       setCursor(nextCursor);
-      setHasMore(Boolean(nextCursor));
+      setHasMore(nextCursor != null);
+    } catch (error) {
+      if (!controller.signal.aborted) setError(error ?? new Error("Page failed"));
     } finally {
-      loadingRef.current = false; setLoading(false);
+      if (request.current === controller) {
+        request.current = null;
+        if (!controller.signal.aborted) setLoading(false);
+      }
     }
   }, [cursor, hasMore, fetchPage]);
-  const sentinelRef = useRef(null);
+
   useEffect(() => {
     const el = sentinelRef.current;
-    if (!el) return;
-    const io = new IntersectionObserver(
-      ([entry]) => entry.isIntersecting && loadMore(),
-      { rootMargin: "400px" },                         // prefetch before reaching the end
+    if (!el || error || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => { if (entry.isIntersecting) loadMore(); },
+      { rootMargin: "400px" },
     );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [loadMore]);
-  return { items, loading, hasMore, sentinelRef };
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [loadMore, error, hasMore]);
+  return { items, loading, error, hasMore, sentinelRef, loadMore };
 }
+
 function Feed({ fetchPage }) {
-  const { items, loading, hasMore, sentinelRef } = useInfiniteList(fetchPage);
+  const { items, loading, error, hasMore, sentinelRef, loadMore } = useInfiniteList(fetchPage);
   return (
     <>
       <ul>{items.map((p) => <li key={p.id}>{p.title}</li>)}</ul>
-      {loading && <p role="status">Loading…</p>}
-      {hasMore ? <div ref={sentinelRef} /> : <p>No more posts</p>}
+      <p role="status" aria-atomic="true">{loading ? "در حال بارگذاری…" :
+        !hasMore ? "مطلب دیگری نیست." : items.length ? `${items.length} مطلب بارگذاری شد.` : ""}</p>
+      {error && <p role="alert">بارگذاری صفحه ناموفق بود.</p>}
+      <button type="button" aria-disabled={loading || !hasMore}
+              onClick={() => { if (!loading && hasMore) loadMore(); }}>
+        {error ? "تلاش دوباره" : "نمایش بیشتر"}
+      </button>
+      {hasMore && <div ref={sentinelRef} />}
     </>
   );
 }
@@ -531,70 +672,87 @@ function Feed({ fetchPage }) {
 :::question{id="g6-u10" n="U10" level="basic" companies="سبک Amazon و Spotify"}
 #### Star Rating با Vanilla JS (بدون فریم‌ورک)
 
-```jsx
-<div id="rating" role="radiogroup" aria-label="Rating"></div>
+```js
 function createStarRating(container, { max = 5, value = 0, onChange } = {}) {
   let current = value, hover = 0;
+  const controller = new AbortController();
+  const stars = Array.from({ length: max }, (_, i) => {
+    const star = document.createElement("button");
+    star.type = "button";
+    star.setAttribute("role", "radio");
+    star.setAttribute("aria-label", `${i + 1} ستاره`);
+    star.dataset.value = String(i + 1);
+    return star;
+  });
+  container.classList.add("exercise-stars");
+  container.replaceChildren(...stars);
+
   function render() {
-    container.innerHTML = "";                       // simple full re-render
-    for (let i = 1; i <= max; i++) {
-      const star = document.createElement("button");
-      star.type = "button";
-      star.textContent = i <= (hover || current) ? "★" : "☆";
-      star.setAttribute("role", "radio");
-      star.setAttribute("aria-checked", String(i === current));
-      star.setAttribute("aria-label", `${i} star${i > 1 ? "s" : ""}`);
-      star.tabIndex = i === (current || 1) ? 0 : -1;
-      star.dataset.value = String(i);
-      container.appendChild(star);
-    }
+    stars.forEach((star, i) => {
+      const rating = i + 1;
+      star.textContent = rating <= (hover || current) ? "★" : "☆";
+      star.setAttribute("aria-checked", String(rating === current));
+      star.tabIndex = rating === (current || 1) ? 0 : -1;
+    });
   }
-  // event delegation: one listener per event type on the container
+  function select(rating) {
+    const changed = current !== rating;
+    current = rating;
+    render();
+    stars[rating - 1].focus();
+    if (changed) onChange?.(rating);
+  }
+  const options = { signal: controller.signal };
   container.addEventListener("click", (e) => {
-    const btn = e.target.closest("button[data-value]");
-    if (!btn) return;
-    current = Number(btn.dataset.value);
-    render();
-    onChange?.(current);
-  });
+    const star = e.target.closest("button[data-value]");
+    if (star && stars.includes(star)) select(Number(star.dataset.value));
+  }, options);
   container.addEventListener("mouseover", (e) => {
-    const btn = e.target.closest("button[data-value]");
-    hover = btn ? Number(btn.dataset.value) : 0;
-    render();
-  });
-  container.addEventListener("mouseleave", () => { hover = 0; render(); });
+    const star = e.target.closest("button[data-value]");
+    if (star && stars.includes(star)) { hover = Number(star.dataset.value); render(); }
+  }, options);
+  container.addEventListener("mouseleave", () => { hover = 0; render(); }, options);
   container.addEventListener("keydown", (e) => {
-    if (e.key === "ArrowRight" || e.key === "ArrowUp") current = Math.min(max, current + 1);
-    else if (e.key === "ArrowLeft" || e.key === "ArrowDown") current = Math.max(1,
-current - 1);
-    else return;
+    const i = stars.indexOf(e.target);
+    if (i < 0) return;
+    const right = getComputedStyle(container).direction === "rtl" ? -1 : 1;
+    const steps = { ArrowRight: right, ArrowDown: 1, ArrowLeft: -right, ArrowUp: -1 };
+    const step = Object.hasOwn(steps, e.key) ? steps[e.key] : undefined;
+    if (step === undefined) return;
     e.preventDefault();
-    render();
-    container.querySelector(`[data-value="${current}"]`).focus();
-    onChange?.(current);
-  });
+    hover = 0;
+    select((i + step + max) % max + 1);
+  }, options);
   render();
-  return { getValue: () => current };
+  return { getValue: () => current, destroy: () => { controller.abort(); container.replaceChildren(); } };
 }
-createStarRating(document.getElementById("rating"), { onChange: (v) => console.log(v) });
+
+// <div id="rating" role="radiogroup" aria-label="امتیاز"></div>
+// createStarRating(document.getElementById("rating"), { onChange: console.log });
 ```
 
-در Vanilla JS نشان دادن الگوی «state + render + event delegation» مهم‌تر از جزئیات است. بهینه‌سازی بعدی: به جای ساختن دوباره‌ی DOM فقط متن و attribute را به‌روز کنید.
+در این نمونه دکمه‌ها یک بار ساخته می‌شوند. تغییر متن و attribute فوکوس را حفظ می‌کند. با `destroy()` هم listenerها و هم دکمه‌ها حذف می‌شوند.
 
 :::
 
 :::question{id="g6-u11" n="U11" level="mid" companies="Amazon (like button)"}
 #### دکمه‌ی لایک با به‌روزرسانی خوش‌بینانه
 
-```js
-function LikeButton({ postId, initialLiked, initialCount }) {
+```jsx
+function LikeButton(props) {
+  return <LikeToggle key={props.postId} {...props} />;
+}
+
+function LikeToggle({ postId, initialLiked, initialCount }) {
   const [liked, setLiked] = useState(initialLiked);
   const [count, setCount] = useState(initialCount);
   const [error, setError] = useState(null);
   const pending = useRef(false);
+  const [saving, setSaving] = useState(false);
   const toggle = async () => {
     if (pending.current) return;                     // ignore double clicks while in flight
     pending.current = true;
+    setSaving(true);
     const prev = { liked, count };
     const nextLiked = !liked;
     setLiked(nextLiked);                             // optimistic
@@ -603,20 +761,25 @@ function LikeButton({ postId, initialLiked, initialCount }) {
     try {
       const res = await fetch(`/api/posts/${postId}/like`, { method: nextLiked ? "POST" : "DELETE" });
       if (!res.ok) throw new Error();
+      if (res.status === 204) return; // the API returned no body
       const data = await res.json();
+      setLiked(data.liked ?? nextLiked);
       setCount(data.likeCount);                      // reconcile with server truth
     } catch {
       setLiked(prev.liked);                          // rollback
       setCount(prev.count);
-      setError("Could not update like. Try again.");
+      setError("ثبت پسندیدن انجام نشد. دوباره تلاش کنید.");
     } finally {
       pending.current = false;
+      setSaving(false);
     }
   };
   return (
     <>
-      <button aria-pressed={liked} onClick={toggle}>{liked ? "♥ Liked" : "♡ Like"} ·
-{count}</button>
+      <button type="button" aria-pressed={liked} aria-disabled={saving} onClick={toggle}>
+        <span aria-hidden="true">{liked ? "♥" : "♡"} </span>پسندیدن
+      </button>
+      <span role="status" aria-atomic="true">{count} پسند</span>
       {error && <span role="alert">{error}</span>}
     </>
   );
@@ -649,18 +812,25 @@ function GridLights() {
     if (next.length === total) setDeactivating(true);
   };
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 60px)", gap: 8 }}>
+    <>
+    <div className="exercise-grid">
       {CONFIG.flat().map((on, i) =>
         on ? (
-          <button key={i} aria-label={`Cell ${i}`} aria-pressed={order.includes(i)}
-                  disabled={deactivating} onClick={() => activate(i)}
-                  style={{ height: 60, background: order.includes(i) ? "#0bbf6a" : "#fff"}} />
-        ) : <span key={i} />
+          <button type="button" key={i} aria-label={`ردیف ${Math.floor(i / 3) + 1}، ستون ${i % 3 + 1}`}
+                  aria-pressed={order.includes(i)} aria-disabled={deactivating}
+                  onClick={() => activate(i)}>
+            <span aria-hidden="true">{order.includes(i) ? "●" : "○"}</span>
+          </button>
+        ) : <span key={i} aria-hidden="true" />
       )}
     </div>
+    <p role="status">{deactivating ? "خانه‌ها به ترتیب معکوس خاموش می‌شوند." : "شبکه آماده است."}</p>
+    </>
   );
 }
 ```
+
+در زمان خاموش شدن، دکمه‌ها با `aria-disabled` در دسترس فوکوس می‌مانند و handler جلوی تغییر را می‌گیرد. نشانهٔ پر و خالی در کنار `aria-pressed` وضعیت را بدون اتکا به رنگ نشان می‌دهد.
 
 :::
 
@@ -668,30 +838,75 @@ function GridLights() {
 #### لیست مجازی (virtualized) با ارتفاع ثابت
 
 ```jsx
-function VirtualList({ items, itemHeight = 40, height = 400, overscan = 5, renderItem }) {
+function VirtualList({
+  items, itemHeight = 40, height = 400, overscan = 5, renderItem,
+  label = "فهرست نتایج", pageSize = 100,
+}) {
+  const regionId = useId();
   const [scrollTop, setScrollTop] = useState(0);
-  const start = Math.max(0, Math.floor(scrollTop / itemHeight) - overscan);
-  const end = Math.min(items.length, Math.ceil((scrollTop + height) / itemHeight) +
-overscan);
+  const [focusedId, setFocusedId] = useState(null);
+  const [paged, setPaged] = useState(false);
+  const [page, setPage] = useState(0);
+  const viewport = useRef(null);
+  const maxScroll = Math.max(0, items.length * itemHeight - height);
+  const offset = Math.min(scrollTop, maxScroll);
+  const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
+  const currentPage = Math.min(page, pageCount - 1);
+  const start = paged ? currentPage * pageSize : Math.max(0, Math.floor(offset / itemHeight) - overscan);
+  const end = paged ? Math.min(items.length, start + pageSize)
+    : Math.min(items.length, Math.ceil((offset + height) / itemHeight) + overscan);
+  const indices = Array.from({ length: end - start }, (_, i) => start + i);
+  const focused = useMemo(() => focusedId === null ? -1 : items.findIndex((item) => item.id === focusedId),
+    [items, focusedId]);
+
+  // اگر کاربر اسکرول کند، ردیف دارای فوکوس همچنان در DOM می‌ماند.
+  if (!paged && focused >= 0) {
+    if (focused >= 0 && focused < start) indices.unshift(focused);
+    if (focused >= end) indices.push(focused);
+  }
+
   return (
-    <div style={{ height, overflowY: "auto" }} onScroll={(e) =>
-setScrollTop(e.currentTarget.scrollTop)}>
-      <div style={{ height: items.length * itemHeight, position: "relative" }}>
-        {items.slice(start, end).map((item, k) => {
-          const i = start + k;
-          return (
-            <div key={item.id} style={{ position: "absolute", top: i * itemHeight,
-height: itemHeight, insetInline: 0 }}>
-              {renderItem(item, i)}
-            </div>
-          );
-        })}
+    <>
+      <button type="button" aria-controls={regionId} onClick={() => {
+        if (viewport.current) viewport.current.scrollTop = 0;
+        setScrollTop(0);
+        setPage(0);
+        setPaged((value) => !value);
+      }}>{paged ? "نمایش پنجره‌ای" : "نمایش صفحه‌بندی‌شده"}</button>
+      <div ref={viewport} id={regionId} className="exercise-list"
+           role="region" aria-label={label} tabIndex={0}
+           style={paged ? undefined : { height }}
+           onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+           onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocusedId(null); }}>
+        <ul role="list" style={paged ? undefined : { height: items.length * itemHeight, position: "relative" }}>
+          {indices.map((i) => {
+            const item = items[i];
+            return (
+              <li key={item.id} aria-posinset={i + 1} aria-setsize={items.length}
+                  onFocus={() => setFocusedId(item.id)}
+                  style={paged ? undefined : {
+                    position: "absolute", top: i * itemHeight, height: itemHeight, insetInline: 0,
+                  }}>
+                {renderItem(item, i)}
+              </li>
+            );
+          })}
+        </ul>
       </div>
-    </div>
+      {paged && (
+        <div className="exercise-pager">
+          <button type="button" aria-disabled={currentPage === 0}
+                  onClick={() => { if (currentPage > 0) setPage(currentPage - 1); }}>قبلی</button>
+          <span role="status">صفحهٔ {currentPage + 1} از {pageCount}</span>
+          <button type="button" aria-disabled={currentPage + 1 >= pageCount}
+                  onClick={() => { if (currentPage + 1 < pageCount) setPage(currentPage + 1); }}>بعدی</button>
+        </div>
+      )}
+    </>
   );
 }
 ```
 
-با ۰۰۰٬۱۰۰ آیتم فقط حدود ۲۰ گره در DOM هست. برای ارتفاع متغیر باید ارتفاع هر آیتم بعد از رندر اندازه‌گیری و کش شود و موقعیت‌ها با جمع پیشوندی (prefix sum) و جست‌وجوی دودویی پیدا شوند.
+با ۱۰۰٬۰۰۰ آیتم، حالت پنجره‌ای فقط حدود ۲۰ ردیف و در صورت نیاز ردیف دارای فوکوس را در DOM می‌گذارد. برای خواندن پیوسته با صفحه‌خوان یا وقتی که حرکت میان ردیف‌ها مهم‌تر است، حالت صفحه‌بندی‌شده همهٔ ردیف‌های صفحه را در جریان عادی DOM می‌گذارد. شمارهٔ هر آیتم و اندازهٔ کل فهرست را با `aria-posinset` و `aria-setsize` مشخص کن. برای ارتفاع متغیر باید ارتفاع ردیف‌ها را اندازه بگیری و موقعیت را با جمع پیشوندی و جست‌وجوی دودویی پیدا کنی.
 
 :::

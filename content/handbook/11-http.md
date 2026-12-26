@@ -13,7 +13,7 @@ legacyId: "sec-http"
 2. **TCP و TLS**: برقراری اتصال و handshake رمزنگاری (در HTTP/3 روی QUIC و UDP و سریع‌تر).
 3. **درخواست HTTP**: متد، مسیر، هدرها و cookie.
 4. **پاسخ**: status، هدرها و body (HTML).
-5. **Parse HTML** و ساخت **DOM**. با رسیدن به `<link rel="stylesheet">` دانلود CSS شروع می‌شود؛ CSS **render-blocking** است. `<script>` معمولی parse را متوقف می‌کند؛ با `defer` (بعد از parse و به ترتیب) یا `async` (به محض دانلود) متوقف نمی‌کند.
+5. **Parse HTML** و ساخت **DOM**. با رسیدن به `<link rel="stylesheet">` دانلود CSS شروع می‌شود؛ CSS **render-blocking** است. `<script>` معمولی parse را متوقف می‌کند؛ با `defer` یا `async` دانلود موازی است. اسکریپت کلاسیک خارجی با `defer` بعد از parse و به ترتیب سند اجرا می‌شود؛ `async` پس از آماده شدن می‌تواند حین parse اجرا شود و ترتیب سند را تضمین نمی‌کند.
 6. **CSSOM**، و ترکیب آن با DOM در **render tree**.
 7. **Layout** (محاسبه‌ی هندسه)، **Paint** و **Composite**.
 8. در Next.js بعد از این‌ها **hydration** انجام می‌شود و صفحه تعاملی می‌شود.
@@ -106,9 +106,9 @@ legacyId: "sec-http"
 | **INP** (Interaction to Next Paint) | تأخیر از تعامل کاربر تا paint بعدی | ≤ ۲۰۰ms |
 | **CLS** (Cumulative Layout Shift) | جابه‌جایی ناگهانی layout | ≤ ۰.۱ |
 
-::viz[LCP، CLS و INP روی یک صفحه‌ی واقعی]{name="web-vitals" caption="صفحه را یک بار بدون ابعاد مشخص و یک بار با آن بارگذاری کن، بعد روی «خرید» کلیک کن. ببین هر معیار از کجا خوب یا بد می‌شود."}
+::viz[شبیه‌سازی LCP، CLS و INP]{name="web-vitals" caption="صفحه را یک بار بدون ابعاد مشخص و یک بار با آن بارگذاری کن، بعد روی «خرید» کلیک کن. عددها برای آموزش شبیه‌سازی شده‌اند. برای اندازه‌گیری واقعی از Performance panel یا RUM استفاده کن."}
 
-بهبود **LCP**: پاسخ سریع سرور یا CDN و SSR یا static؛ `preload` یا `priority` برای تصویر اصلی؛ فشرده‌سازی و فرمت مدرن (AVIF و WebP)؛ کاهش CSS و JS render-blocking؛ lazy-load **نکردن** تصویر LCP.
+بهبود **LCP**: پاسخ سریع سرور یا CDN و SSR یا static؛ `preload` در صورت نیاز برای تصویر اصلی (در Next.js 16، `priority` منسوخ است)؛ فشرده‌سازی و فرمت مدرن (AVIF و WebP)؛ کاهش CSS و JS render-blocking؛ lazy-load **نکردن** تصویر LCP.
 
 بهبود **INP**: کم کردن long taskها (بیش از ۵۰ms) روی main thread؛ تکه‌تکه کردن کار؛ `startTransition`؛ virtualization؛ Web Worker؛ کاهش JS و hydration (Server Component)؛ بازخورد فوری در handler قبل از کار سنگین.
 
@@ -123,9 +123,13 @@ legacyId: "sec-http"
 
 ## ۱۱.۱۱ اندازه‌گیری: آزمایشگاه و کاربر واقعی
 
-- **Lab** (Lighthouse، DevTools): محیط کنترل‌شده، قابل تکرار و مناسب debug. ولی دستگاه و شبکه‌ی تو کاربر واقعی نیستند، و INP در lab واقعاً اندازه‌گیری نمی‌شود.
+- **Lab** (Lighthouse، DevTools): محیط کنترل‌شده، قابل تکرار و مناسب debug. ولی دستگاه و شبکه‌ی تو کاربر واقعی نیستند، یک اجرای Lighthouse که فقط ناوبری را ثبت می‌کند نمونه‌ی تعامل ندارد. در DevTools با یک تعامل واقعی یا آزمایشی می‌توان INP محلی و اجزایش را بررسی کرد.
 - **Field / RUM** (کتابخانه‌ی `web-vitals`، Sentry، CrUX): داده‌ی کاربران واقعی، با دستگاه ضعیف و اینترنت کند. **p75** (صدک ۷۵) معیار رایج است.
 - عدد lab و field اغلب فرق دارند. تصمیم را بر اساس field بگیر و برای debug از lab استفاده کن.
+
+### تمرین عملی: کاربر کلیک می‌کند و بازخورد دیر می‌آید
+
+یک trace در DevTools Performance ثبت کن. همان تعامل را سه بار با throttle یکسان اجرا کن. در خط زمانی ابتدا input delay، سپس زمان handler و در آخر فاصله تا paint را جدا بررسی کن. اگر long task پیش از handler است، سراغ کاری برو که ورودی را در صف نگه داشته؛ اگر هزینه بعد از handler بالا است، layout و paint را بررسی کن. فقط یک تغییر بده و همان سه اجرا را تکرار کن. در گزارش کوتاه، تغییر زمان هر بخش و محدودیت داده‌ی آزمایشگاهی را بنویس. برای بررسی انتشار از p75 کاربران واقعی با همان نوع تعامل و گروه دستگاه استفاده کن.
 
 ## ۱۱.۱۲ قرارداد API: REST، GraphQL و همکاری با بک‌اند
 
@@ -197,7 +201,7 @@ REST ساده است، با cache در HTTP و CDN طبیعی کار می‌کن
 :::question{id="http-8d34e963" level="mid"}
 #### از تایپ URL تا نمایش صفحه چه اتفاقی می‌افتد؟
 
-DNS، اتصال TCP و TLS (یا QUIC در HTTP/3)، درخواست HTTP، پاسخ HTML، parse و ساخت DOM. CSS دانلود و CSSOM ساخته می‌شود و render-blocking است. اسکریپت معمولی parse را متوقف می‌کند و defer و async نمی‌کنند. render tree، layout، paint و composite انجام می‌شوند. در Next.js بعد از آن hydration صفحه را تعاملی می‌کند. هر مرحله یک نقطه‌ی بهینه‌سازی دارد: CDN، preconnect، CSS حیاتی، defer، اندازه‌ی تصاویر و Server Component.
+DNS، اتصال TCP و TLS (یا QUIC در HTTP/3)، درخواست HTTP، پاسخ HTML، parse و ساخت DOM. CSS دانلود و CSSOM ساخته می‌شود و render-blocking است. اسکریپت معمولی parse را متوقف می‌کند و دانلود defer و async موازی است. defer بعد از parse اجرا می‌شود و اجرای async ممکن است parse را قطع کند. render tree، layout، paint و composite انجام می‌شوند. در Next.js بعد از آن hydration صفحه را تعاملی می‌کند. هر مرحله یک نقطه‌ی بهینه‌سازی دارد: CDN، preconnect، CSS حیاتی، defer، اندازه‌ی تصاویر و Server Component.
 
 :::
 
@@ -241,14 +245,14 @@ polling ساده است ولی پرهزینه و با تأخیر. long polling �
 :::question{id="http-8df4cccc" level="mid"}
 #### LCP، INP و CLS چه هستند؟ سه راه برای بهبود هر کدام بگو.
 
-LCP زمان نمایش بزرگ‌ترین المان است (≤ ۲.۵ ثانیه): سرور سریع یا CDN یا SSG، preload و priority برای تصویر اصلی، تصویر فشرده و فرمت مدرن، و کاهش CSS و JS render-blocking. INP تأخیر تعامل تا paint است (≤ ۲۰۰ms): شکستن long taskها، `startTransition`، virtualization، Web Worker و JS کمتر. CLS جابه‌جایی layout است (≤ ۰.۱): ابعاد مشخص برای تصویر و تبلیغ، skeleton هم‌اندازه، `next/font` و درج نکردن محتوا بالای محتوای فعلی.
+LCP زمان نمایش بزرگ‌ترین المان است (≤ ۲.۵ ثانیه): سرور سریع یا CDN یا SSG، preload در صورت نیاز برای تصویر اصلی، تصویر فشرده و فرمت مدرن، و کاهش CSS و JS render-blocking. INP تأخیر تعامل تا paint است (≤ ۲۰۰ms): شکستن long taskها، `startTransition`، virtualization، Web Worker و JS کمتر. CLS جابه‌جایی layout است (≤ ۰.۱): ابعاد مشخص برای تصویر و تبلیغ، skeleton هم‌اندازه، `next/font` و درج نکردن محتوا بالای محتوای فعلی.
 
 :::
 
 :::question{id="http-ab92a1f7" level="senior"}
 #### INP صفحه‌ی ترید بد است. چطور علت را پیدا و درست می‌کنی؟
 
-اول از RUM می‌فهمم کدام تعامل‌ها و روی چه دستگاه‌هایی بد است. در DevTools Performance با CPU throttling آن تعامل را ضبط می‌کنم و long taskها را بررسی می‌کنم: آیا handler سنگین است، یا رندر React (با Profiler می‌بینم کدام کامپوننت‌ها و چرا رندر شده‌اند)، یا layout thrashing، یا پیام‌های WebSocket main thread را اشغال کرده‌اند؟ راه‌حل‌ها: بازخورد فوری و انتقال کار سنگین با `startTransition`، memo و virtualization، batch کردن آپدیت‌های WebSocket با `requestAnimationFrame`، Web Worker برای تجمیع و کاهش hydration. بعد p75 را در field دوباره می‌سنجم.
+اول از RUM می‌فهمم کدام تعامل‌ها و روی چه دستگاه‌هایی بد است. در DevTools Performance با CPU throttling آن تعامل را ضبط می‌کنم و long taskها را بررسی می‌کنم: آیا handler سنگین است، یا رندر React (با Profiler می‌بینم کدام کامپوننت‌ها و چرا رندر شده‌اند)، یا layout thrashing، یا پیام‌های WebSocket main thread را اشغال کرده‌اند؟ راه‌حل‌ها: بازخورد فوری و اولویت پایین‌تر برای آپدیت رندر با `startTransition`، memo و virtualization، batch کردن آپدیت‌های WebSocket با `requestAnimationFrame`، Web Worker برای تجمیع و کاهش hydration. خود callback انتقال فوری اجرا می‌شود و محاسبه‌ی همگام طولانی همچنان thread اصلی را می‌گیرد. بعد p75 را در field دوباره می‌سنجم.
 
 :::
 

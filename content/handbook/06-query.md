@@ -39,7 +39,7 @@ function useMarkets(search: string, page: number) {
 
 - **queryKey** هویت داده در cache است. آرایه‌ای قابل serialize است و ترتیب کلیدهای object در آن مهم نیست. **هر متغیری که queryFn از آن استفاده می‌کند باید در key باشد.** اگر `search` در fn باشد ولی در key نباشد، تغییر search درخواست جدید نمی‌سازد و داده‌ی قدیمی نمایش داده می‌شود. `@tanstack/eslint-plugin-query` این را چک می‌کند.
 - **queryFn** هر تابعی است که Promise برمی‌گرداند. برای خطا **باید throw کند یا Promise رد‌شده برگرداند**، چون Query فقط reject را خطا می‌شناسد و fetch برای 500 reject نمی‌شود.
-- **signal**: Query یک AbortSignal می‌دهد. وقتی key عوض شود یا کامپوننت unmount شود، درخواست قبلی لغو می‌شود.
+- **signal**: Query یک AbortSignal می‌دهد. وقتی query قبلی بی‌مصرف شود، می‌تواند لغو شود. لغو درخواست شبکه به مصرف signal در fetch وابسته است. اگر همان key هنوز observer دیگری داشته باشد، unmount یک کامپوننت لزوماً درخواست مشترک را لغو نمی‌کند.
 
 ### ساختار key به صورت سلسله‌مراتبی
 
@@ -58,7 +58,7 @@ queryClient.invalidateQueries({ queryKey: marketKeys.lists() });
 
 | فیلد | معنی |
 |---|---|
-| `status: 'pending'` / `isPending` | هنوز هیچ داده‌ای در cache نیست |
+| `status: 'pending'` / `isPending` | query هنوز موفق نشده و وضعیت آن pending است؛ حتی اگر fetch هنوز شروع نشده باشد |
 | `status: 'error'` / `isError` | آخرین تلاش شکست خورد (`error` موجود است) |
 | `status: 'success'` / `isSuccess` | داده موجود است |
 | `fetchStatus: 'fetching'` / `isFetching` | الان درخواستی در جریان است (حتی refetch در پس‌زمینه) |
@@ -88,9 +88,9 @@ return <>{isFetching && <SmallSpinner />}<MarketTable rows={data.items} /></>;
 
 ### staleTime و gcTime
 
-- **staleTime**: «داده تا کی تازه است؟» در این مدت هیچ refetch خودکاری انجام نمی‌شود و داده مستقیم از cache می‌آید. **stale شدن یعنی کاندید refetch، نه حذف.** داده‌ی stale همچنان نمایش داده می‌شود و در پس‌زمینه تازه می‌شود (stale-while-revalidate).
+- **staleTime**: «داده تا کی تازه است؟» تا وقتی داده تازه است، محرک‌های معمول مبتنی بر stale بودن مثل mount و focus آن را دوباره نمی‌گیرند. polling با `refetchInterval` مستقل است و invalidation یا گزینه‌ی `always` رفتار متفاوتی دارند. **stale شدن یعنی کاندید refetch، نه حذف.** داده‌ی stale همچنان نمایش داده می‌شود و در پس‌زمینه تازه می‌شود (stale-while-revalidate).
 - **gcTime**: «داده‌ی بی‌مصرف تا کی در حافظه بماند؟»
-- **`refetch()` دستی** همیشه درخواست می‌فرستد و به staleTime کاری ندارد؛ staleTime فقط refetch **خودکار** را کنترل می‌کند.
+- **`refetch()` دستی** منتظر پایان staleTime نمی‌ماند. وضعیت شبکه و درخواست در جریان تعیین می‌کنند آیا همان لحظه درخواست تازه‌ای شروع می‌شود.
 
 انتخاب staleTime به ماهیت داده بستگی دارد: لیست ارزها و تنظیمات چند دقیقه تا ساعت؛ پروفایل کاربر چند دقیقه؛ قیمت لحظه‌ای را با WebSocket مدیریت کن، نه با polling کوتاه.
 
@@ -153,29 +153,32 @@ const rename = useMutation({
 {rename.isError && <p role="alert">{rename.error.message}</p>}
 ```
 
-- **query** برای خواندن است: خودکار، cache‌شونده و قابل تکرار. **mutation** برای تغییر است: فقط با `mutate` اجرا می‌شود، cache نمی‌شود و retry پیش‌فرض ندارد.
+- **query** برای خواندن است: خودکار، cache‌شونده و قابل تکرار. **mutation** برای تغییر است: با `mutate` یا `mutateAsync` شروع می‌شود. رکوردش در MutationCache می‌ماند، ولی QueryCache خودکار تغییر نمی‌کند. retry پیش‌فرض ندارد.
 - **چرا POST موفق لیست را خودکار تازه نمی‌کند؟** چون Query نمی‌داند این mutation روی کدام key اثر دارد. باید خودت در `onSuccess` با `invalidateQueries` (stale کردن و refetch queryهای فعال) یا `setQueryData` (قرار دادن مستقیم پاسخ سرور در cache) اعلام کنی.
 - **پاسخ 4xx هم باید throw شود**، وگرنه mutation موفق حساب می‌شود و پیام خطای اعتبارسنجی نمایش داده نمی‌شود.
 - `mutate` خطا را throw نمی‌کند و از callbackها استفاده می‌کند. `mutateAsync` Promise برمی‌گرداند و نیاز به try/catch دارد.
 
 ### Optimistic update
 
-```js
+```ts
 useMutation({
   mutationFn: toggleFavorite,
   onMutate: async (id) => {
     await queryClient.cancelQueries({ queryKey: ["favorites"] });  // تا refetch آن را بازنویسی نکند
     const prev = queryClient.getQueryData<string[]>(["favorites"]);
-    queryClient.setQueryData<string[]>(["favorites"], (old = []) =>
+    if (prev === undefined) return; // تا داده‌ی پایه نداریم، کش خوش‌بینانه نمی‌سازیم
+    queryClient.setQueryData<string[]>(["favorites"], (old = prev) =>
       old.includes(id) ? old.filter((x) => x !== id) : [...old, id]);
     return { prev };
   },
-  onError: (_e, _id, ctx) => queryClient.setQueryData(["favorites"], ctx?.prev), // rollback
+  onError: (_e, _id, snapshot) => {
+    if (snapshot) queryClient.setQueryData(["favorites"], snapshot.prev);
+  },
   onSettled: () => queryClient.invalidateQueries({ queryKey: ["favorites"] }),
 });
 ```
 
-برای کارهای کم‌خطر و برگشت‌پذیر مثل علاقه‌مندی و لایک مناسب است. **برای عملیات مالی (سفارش، برداشت) optimistic نکن**؛ منتظر تأیید سرور بمان.
+این نمونه فرض می‌کند روی فهرست علاقه‌مندی فقط یک mutation در جریان است. اگر A و B هم‌زمان اجرا شوند، rollback کل فهرست برای A ممکن است تغییر موفق B را پاک کند. برای هم‌زمانی، تغییر موقت هر عملیات را جدا روی داده‌ی سرور نمایش بده یا عملیات را در UI صف کن. برای کارهای کم‌خطر و برگشت‌پذیر مثل علاقه‌مندی و لایک مناسب است. **برای عملیات مالی (سفارش، برداشت) optimistic نکن**؛ منتظر تأیید سرور بمان.
 
 ## ۶.۷ داده‌ی real-time با Query
 
@@ -246,14 +249,14 @@ Query فقط Promise رد‌شده را خطا تشخیص می‌دهد. fetch �
 :::question{id="query-f0a76a51" level="mid"}
 #### staleTime و gcTime چه چیزی را تعیین می‌کنند؟ stale شدن یعنی حذف داده؟
 
-staleTime مدت تازه بودن داده است. در این مدت refetch خودکار انجام نمی‌شود (پیش‌فرض صفر). gcTime مدت ماندن داده‌ی بی‌مصرف در cache است (پیش‌فرض ۵ دقیقه). stale یعنی کاندید refetch، نه حذف: داده‌ی stale همچنان نمایش داده می‌شود و در mount، focus یا reconnect در پس‌زمینه تازه می‌شود. `refetch()` دستی هم به staleTime توجهی ندارد و همیشه درخواست می‌فرستد.
+staleTime مدت تازه بودن داده است. در این مدت محرک‌های معمولِ وابسته به stale بودن refetch نمی‌کنند (پیش‌فرض صفر). polling مستقل است. gcTime مدت ماندن داده‌ی بی‌مصرف در cache است (پیش‌فرض ۵ دقیقه). stale یعنی کاندید refetch، نه حذف: داده‌ی stale همچنان نمایش داده می‌شود و در mount، focus یا reconnect در پس‌زمینه تازه می‌شود. `refetch()` دستی منتظر پایان staleTime نمی‌ماند.
 
 :::
 
 :::question{id="query-c8984714" level="mid"}
 #### query و mutation چه فرقی دارند؟ چرا POST موفق لیست را خودکار تازه نمی‌کند؟
 
-query خواندنی، خودکار، cache‌شونده و تکرارپذیر است. mutation تغییردهنده است، فقط با فراخوانی صریح اجرا می‌شود، cache نمی‌شود و retry پیش‌فرض ندارد. Query نمی‌داند mutation روی کدام داده اثر دارد. باید در `onSuccess` با `invalidateQueries` آن key را stale کنی تا queryهای فعال refetch شوند، یا با `setQueryData` پاسخ سرور را مستقیم در cache بگذاری که یک درخواست کمتر است.
+query خواندنی، خودکار، cache‌شونده و تکرارپذیر است. mutation تغییردهنده است، با فراخوانی صریح شروع می‌شود. رکورد آن در MutationCache نگه‌داری می‌شود و retry پیش‌فرض ندارد. Query نمی‌داند mutation روی کدام داده اثر دارد. باید در `onSuccess` با `invalidateQueries` آن key را stale کنی تا queryهای فعال refetch شوند، یا با `setQueryData` پاسخ سرور را مستقیم در cache بگذاری که یک درخواست کمتر است.
 
 :::
 

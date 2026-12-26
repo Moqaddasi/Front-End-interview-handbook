@@ -63,7 +63,7 @@ useEffect(() => {
 
 ## ۴.۳ useEffect در برابر useLayoutEffect
 
-- `useEffect` بعد از paint و به صورت غیرهمگام اجرا می‌شود؛ صفحه را بلاک نمی‌کند. پیش‌فرض همین است.
+- `useEffect` بعد از commit اجرا می‌شود. React معمولاً برای Effect غیرتعاملی ابتدا به مرورگر فرصت paint می‌دهد. Effect ناشی از تعامل ممکن است قبل از paint اجرا شود.
 - `useLayoutEffect` همگام بعد از تغییر DOM و **قبل از paint** اجرا می‌شود. برای اندازه‌گیری DOM و تنظیم موقعیت (مثلاً tooltip) استفاده می‌شود تا کاربر پرش یا flicker نبیند. روی سرور اجرا نمی‌شود و استفاده‌ی زیاد از آن paint را کند می‌کند.
 
 ## ۴.۴ useRef
@@ -209,7 +209,7 @@ const [state, formAction, isPending] = useActionState(placeOrder, { error: null 
 :::question{id="react-effects-1dbe00f2" level="mid"}
 #### useEffect و useLayoutEffect چه فرقی دارند؟
 
-`useEffect` بعد از paint و بدون بلاک کردن اجرا می‌شود. `useLayoutEffect` همگام بعد از تغییر DOM و قبل از paint اجرا می‌شود؛ برای اندازه‌گیری و موقعیت‌دهی که اگر بعد از paint انجام شود کاربر پرش می‌بیند، مثل tooltip یا scroll به انتهای چت. چون paint را بلاک می‌کند فقط در صورت نیاز، و روی سرور اجرا نمی‌شود.
+`useEffect` بعد از commit اجرا می‌شود؛ زمان آن نسبت به paint قطعی نیست. `useLayoutEffect` همگام بعد از تغییر DOM و قبل از paint اجرا می‌شود؛ برای اندازه‌گیری و موقعیت‌دهی که اگر بعد از paint انجام شود کاربر پرش می‌بیند، مثل tooltip یا scroll به انتهای چت. چون paint را بلاک می‌کند فقط در صورت نیاز، و روی سرور اجرا نمی‌شود.
 
 :::
 

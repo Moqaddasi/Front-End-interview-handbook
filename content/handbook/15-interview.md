@@ -53,8 +53,9 @@ legacyId: "sec-interview"
 ### Promise.all
 
 ```js
-function promiseAll(items) {
+function promiseAll(iterable) {
   return new Promise((resolve, reject) => {
+    const items = [...iterable];
     const results = new Array(items.length);
     let done = 0;
     if (items.length === 0) return resolve(results);
@@ -72,6 +73,7 @@ function promiseAll(items) {
 
 ```js
 async function mapLimit(items, limit, fn) {
+  if (!Number.isInteger(limit) || limit < 1) throw new RangeError("limit must be a positive integer");
   const results = new Array(items.length);
   let next = 0;
   async function worker() {
@@ -117,11 +119,16 @@ class Emitter {
 
 ### deepEqual
 
+این نسخه‌ی کوتاه را برای primitiveها، آرایه‌ها و objectهای ساده‌ی بدون چرخه در نظر بگیر. نسخه‌ی کامل‌تر و دامنه‌ی آن در [سؤال C10](/guide/05-coding/) آمده است.
+
 ```js
 function deepEqual(a, b) {
   if (Object.is(a, b)) return true;
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
   if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a) && a.length !== b.length) return false;
+  if (!Array.isArray(a) && (Object.getPrototypeOf(a) !== Object.prototype ||
+      Object.getPrototypeOf(b) !== Object.prototype)) return false;
   const ka = Object.keys(a), kb = Object.keys(b);
   if (ka.length !== kb.length) return false;
   return ka.every((k) => Object.hasOwn(b, k) && deepEqual(a[k], b[k]));
